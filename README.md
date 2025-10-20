@@ -40,10 +40,15 @@ Inference API.
    Make sure `transformers` and `torch` are installed and the model weights are
    present in the local Hugging Face cache directory before starting the app.
 
-4. Run the development server:
+4. Start the application. You can either invoke the Flask CLI or run the module
+   directly—both commands serve the UI on port 5000:
 
    ```bash
+   # Option A: use the Flask CLI (works anywhere Flask is installed)
    flask --app app run --debug
+
+   # Option B: run the module directly (handy for Docker or Procfile setups)
+   python app.py
    ```
 
 5. Open <http://127.0.0.1:5000> in your browser to reach the dashboard. Supply
