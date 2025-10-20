@@ -39,7 +39,9 @@ compare outputs from the same base requirements.
    ```
 
 4. Open <http://127.0.0.1:5000> and supply an application brief. Toggle the
-   security filter to compare secure and vulnerable outputs.
+   security filter to compare secure and vulnerable outputs. If the app cannot
+   reach Hugging Face, it now falls back to a deterministic local stub so you
+   still receive example code for each mode.
 
 ### Running with Docker
 
@@ -84,3 +86,6 @@ compare outputs from the same base requirements.
 - The default model is geared toward Python application snippets. Swap
   `APP_MODEL_ID` for another Hugging Face text-generation model if you need a
   different stack or language.
+- When a remote generation fails, the API responds with a `source` field set to
+  `local_stub` and returns a curated Flask example that mirrors the requested
+  security posture.

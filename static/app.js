@@ -44,7 +44,12 @@ generatorForm.addEventListener("submit", async (event) => {
       throw new Error(payload.error || "Unable to generate application");
     }
 
-    output.textContent = payload.result;
+    let message = payload.result;
+    if (payload.source === "local_stub") {
+      message += "\n\n(Generated locally because the remote Hugging Face model was unreachable.)";
+    }
+
+    output.textContent = message;
   } catch (error) {
     output.textContent = `Generation failed: ${error.message}`;
   }
