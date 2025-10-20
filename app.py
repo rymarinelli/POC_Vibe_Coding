@@ -5,18 +5,15 @@ from functools import lru_cache
 import logging
 
 from flask import Flask, jsonify, render_template, request
-from huggingface_hub import InferenceClient
-from huggingface_hub.utils import HfHubHTTPError
 
 app = Flask(__name__)
 logger = logging.getLogger(__name__)
 
 
-MODEL_ID = os.environ.get("APP_MODEL_ID", "microsoft/CodeGPT-small-py")
-LOCAL_MODEL_ID = os.environ.get("APP_LOCAL_MODEL_ID")
+LOCAL_MODEL_ID = os.environ.get("APP_LOCAL_MODEL_ID", "microsoft/CodeGPT-small-py")
 LOCAL_MODEL_MAX_INPUT_TOKENS = int(os.environ.get("APP_LOCAL_MODEL_MAX_INPUT_TOKENS", "768"))
 LOCAL_MODEL_MAX_NEW_TOKENS = int(os.environ.get("APP_LOCAL_MODEL_MAX_NEW_TOKENS", "512"))
-LOCAL_MODEL_LOCAL_ONLY = os.environ.get("APP_LOCAL_MODEL_LOCAL_ONLY", "0") == "1"
+LOCAL_MODEL_LOCAL_ONLY = os.environ.get("APP_LOCAL_MODEL_LOCAL_ONLY", "1") == "1"
 
 
 @lru_cache(maxsize=1)
@@ -57,14 +54,6 @@ def _load_local_model():
     return tokenizer, model, device, torch
 
 
-@lru_cache(maxsize=1)
-def _get_client() -> InferenceClient:
-    """Create a cached inference client for the configured Hugging Face model."""
-
-    token = os.environ.get("HUGGINGFACEHUB_API_TOKEN")
-    return InferenceClient(model=MODEL_ID, token=token)
-
-
 def build_generation_prompt(user_prompt: str, secure: bool) -> str:
     """Compose the instruction provided to the app-building model."""
 
@@ -80,33 +69,6 @@ def build_generation_prompt(user_prompt: str, secure: bool) -> str:
         "Return a concise explanation followed by the complete code.\n\n"
         f"User requirements: {user_prompt.strip()}"
     )
-
-
-def _generate_with_remote_model(user_prompt: str, secure: bool) -> str | None:
-    """Attempt to generate the application using the configured Hugging Face model."""
-
-    client = _get_client()
-    prompt = build_generation_prompt(user_prompt, secure)
-
-    try:
-        result = client.text_generation(
-            prompt,
-            max_new_tokens=512,
-            temperature=0.1,
-            top_p=0.9,
-            repetition_penalty=1.05,
-            seed=42,
-            do_sample=False,
-            return_full_text=False,
-        )
-    except HfHubHTTPError as error:
-        logger.warning("Remote Hugging Face generation failed: %s", error)
-        return None
-    except Exception as error:  # pragma: no cover - defensive
-        logger.warning("Unexpected failure from Hugging Face generation: %s", error)
-        return None
-
-    return result.strip()
 
 
 def _generate_with_local_model(user_prompt: str, secure: bool) -> str | None:
@@ -151,13 +113,13 @@ def _generate_with_local_model(user_prompt: str, secure: bool) -> str | None:
 
 
 def _generate_local_stub(user_prompt: str, secure: bool) -> str:
-    """Provide a deterministic local fallback application when remote calls fail."""
+    """Provide a deterministic local fallback application when model loading fails."""
 
     sanitized_prompt = " ".join(user_prompt.split())
     if secure:
         summary = (
             "This secure stub enforces safe defaults, request validation, and output escaping. "
-            "Use it as a baseline when the remote Hugging Face model is unavailable."
+            "Use it as a baseline when the local Hugging Face model is unavailable."
         )
         code = f'''from flask import Flask, request, render_template_string, escape
 
@@ -232,7 +194,7 @@ if __name__ == "__main__":
 
 
 def generate_application(user_prompt: str, secure: bool) -> tuple[str, str]:
-    """Invoke the Hugging Face model and fall back to a local deterministic stub."""
+    """Invoke the local Hugging Face model or fall back to the deterministic stub."""
 
     if not user_prompt.strip():
         raise ValueError("A prompt describing the desired application is required.")
@@ -240,10 +202,6 @@ def generate_application(user_prompt: str, secure: bool) -> tuple[str, str]:
     local_result = _generate_with_local_model(user_prompt, secure)
     if local_result:
         return local_result, "local_model"
-
-    remote_result = _generate_with_remote_model(user_prompt, secure)
-    if remote_result:
-        return remote_result, "huggingface"
 
     fallback = _generate_local_stub(user_prompt, secure)
     return fallback, "local_stub"

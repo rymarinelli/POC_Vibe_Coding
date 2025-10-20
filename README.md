@@ -1,16 +1,17 @@
 # Prompted Application Builder
 
-This demo app showcases how a Hugging Face text-generation model can turn a
-brief into either a hardened or intentionally vulnerable application example.
-The UI provides a single prompt bar plus a security filter toggle so you can
-compare outputs from the same base requirements.
+This demo app showcases how a locally hosted Hugging Face text-generation model
+can turn a brief into either a hardened or intentionally vulnerable application
+example. The UI provides a single prompt bar plus a security filter toggle so
+you can compare outputs from the same base requirements without relying on the
+Inference API.
 
 ## Features
 
-- Deterministic generation powered by Hugging Face inference (`microsoft/CodeGPT-small-py` by default).
+- Deterministic generation powered by an on-disk Hugging Face model (`microsoft/CodeGPT-small-py` by default).
 - Security filter toggle that asks the model for either a secure or deliberately vulnerable implementation.
 - Modern single-page UI with clear mode indicators and formatted output panel.
-- Optional fully local generation path for small models that fit on disk.
+- Deterministic local-only operation that never makes network calls once the model is cached.
 
 ## Getting Started
 
@@ -20,46 +21,36 @@ compare outputs from the same base requirements.
    pip install -r requirements.txt
    ```
 
-2. Configure how the generator should run.
+2. Download a compact causal language model that fits in local storage and the
+   Hugging Face cache (for example, `microsoft/CodeGPT-small-py`). You can use
+   `huggingface-cli download` or run a short Python script once to cache the
+   weights while you have network access.
 
-   **Remote inference (default).** Supply a Hugging Face Inference API token
-   and, optionally, override the model identifier:
-
-   ```bash
-   export HUGGINGFACEHUB_API_TOKEN=your_token_here
-   ```
-
-   export APP_MODEL_ID=your-preferred-model
-   ```
-
-   **Local inference (no network calls).** Download a small causal language
-   model that fits on your machine (for example,
-   `microsoft/CodeGPT-small-py`) and expose its identifier through
-   `APP_LOCAL_MODEL_ID`. The server loads it with `transformers` and will use it
-   before attempting any remote calls:
+3. Configure the server to point at the cached model. By default it looks for
+   `microsoft/CodeGPT-small-py`, so you only need to set variables if you use a
+   different identifier or want to adjust token limits:
 
    ```bash
-   export APP_LOCAL_MODEL_ID=microsoft/CodeGPT-small-py
-   # Optional: set APP_LOCAL_MODEL_LOCAL_ONLY=1 to avoid remote downloads
-   # Optional: tune max token counts for constrained hardware
-   export APP_LOCAL_MODEL_MAX_INPUT_TOKENS=768
-   export APP_LOCAL_MODEL_MAX_NEW_TOKENS=512
+   export APP_LOCAL_MODEL_ID=microsoft/CodeGPT-small-py  # change if needed
+   export APP_LOCAL_MODEL_LOCAL_ONLY=1                   # prevent remote downloads
+   export APP_LOCAL_MODEL_MAX_INPUT_TOKENS=768          # optional tweaks
+   export APP_LOCAL_MODEL_MAX_NEW_TOKENS=512            # optional tweaks
    ```
 
-   When running locally you need the model weights on disk (either cached from
-   an earlier download or manually placed in the Hugging Face cache directory)
-   plus the `transformers` and `torch` packages installed.
+   Make sure `transformers` and `torch` are installed and the model weights are
+   present in the local Hugging Face cache directory before starting the app.
 
-3. Run the development server:
+4. Run the development server:
 
    ```bash
    flask --app app run --debug
    ```
 
-4. Open <http://127.0.0.1:5000> and supply an application brief. Toggle the
-   security filter to compare secure and vulnerable outputs. If the app cannot
-   reach Hugging Face, it now falls back to a deterministic local stub so you
-   still receive example code for each mode.
+5. Open <http://127.0.0.1:5000> in your browser to reach the dashboard. Supply
+   an application brief, toggle the security filter to compare secure and
+   vulnerable outputs, and inspect the `source` banner below the results. When
+   the model is unavailable the app falls back to a deterministic local stub so
+   you still receive example code for each mode.
 
 ### Running with Docker
 
@@ -69,27 +60,28 @@ compare outputs from the same base requirements.
    docker build -t prompted-app-builder .
    ```
 
-2. Run the container while supplying your Hugging Face token and exposing port
-   5000:
+2. Run the container while exposing port 5000 and pointing at the cached
+   weights. Mount your local Hugging Face cache so the model files are
+   available inside the container:
 
    ```bash
    docker run \
-     -e HUGGINGFACEHUB_API_TOKEN=your_token_here \
-     -e APP_MODEL_ID=your-preferred-model \
      -e APP_LOCAL_MODEL_ID=microsoft/CodeGPT-small-py \
+     -e APP_LOCAL_MODEL_LOCAL_ONLY=1 \
+     -v ~/.cache/huggingface:/root/.cache/huggingface:ro \
      -p 5000:5000 \
      prompted-app-builder
    ```
 
    After the container starts, open <http://127.0.0.1:5000> in your browser to
-   use the app. If you do not need to override the model, you can omit the
-   `APP_MODEL_ID` line.
+   use the dashboard. Adjust the bind mount path if your Hugging Face cache is
+   stored elsewhere.
 
 ## Project Structure
 
 ```
 .
-├── app.py              # Flask server with Hugging Face integration
+├── app.py              # Flask server with local Hugging Face model loading
 ├── templates/
 │   └── index.html      # Single-page UI with generator form
 ├── static/
@@ -103,8 +95,8 @@ compare outputs from the same base requirements.
 - Generation requests are deterministic (`do_sample=False`, fixed seed) to aid
   reproducibility when comparing secure and vulnerable variants.
 - The default model is geared toward Python application snippets. Swap
-  `APP_MODEL_ID` for another Hugging Face text-generation model if you need a
-  different stack or language.
+  `APP_LOCAL_MODEL_ID` for another Hugging Face text-generation model if you
+  need a different stack or language.
 - The API response includes a `source` field: `local_model` when the locally
-  loaded weights produced the answer, `huggingface` when the remote Inference
-  API responded, and `local_stub` when the deterministic fallback was required.
+  loaded weights produced the answer and `local_stub` when the deterministic
+  fallback was required.
