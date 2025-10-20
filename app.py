@@ -13,6 +13,48 @@ logger = logging.getLogger(__name__)
 
 
 MODEL_ID = os.environ.get("APP_MODEL_ID", "microsoft/CodeGPT-small-py")
+LOCAL_MODEL_ID = os.environ.get("APP_LOCAL_MODEL_ID")
+LOCAL_MODEL_MAX_INPUT_TOKENS = int(os.environ.get("APP_LOCAL_MODEL_MAX_INPUT_TOKENS", "768"))
+LOCAL_MODEL_MAX_NEW_TOKENS = int(os.environ.get("APP_LOCAL_MODEL_MAX_NEW_TOKENS", "512"))
+LOCAL_MODEL_LOCAL_ONLY = os.environ.get("APP_LOCAL_MODEL_LOCAL_ONLY", "0") == "1"
+
+
+@lru_cache(maxsize=1)
+def _load_local_model():
+    """Load the configured local Hugging Face model when available."""
+
+    if not LOCAL_MODEL_ID:
+        return None
+
+    try:
+        import torch
+        from transformers import AutoModelForCausalLM, AutoTokenizer
+    except ImportError as error:  # pragma: no cover - optional dependency
+        logger.warning("Local model requested but dependencies are missing: %s", error)
+        return None
+
+    try:
+        tokenizer = AutoTokenizer.from_pretrained(
+            LOCAL_MODEL_ID,
+            local_files_only=LOCAL_MODEL_LOCAL_ONLY,
+        )
+        model = AutoModelForCausalLM.from_pretrained(
+            LOCAL_MODEL_ID,
+            local_files_only=LOCAL_MODEL_LOCAL_ONLY,
+        )
+    except Exception as error:  # pragma: no cover - defensive
+        logger.warning("Failed to load local model '%s': %s", LOCAL_MODEL_ID, error)
+        return None
+
+    if tokenizer.pad_token is None:
+        tokenizer.pad_token = tokenizer.eos_token
+        tokenizer.padding_side = "left"
+
+    device = "cuda" if torch.cuda.is_available() else "cpu"
+    model.to(device)
+    model.eval()
+
+    return tokenizer, model, device, torch
 
 
 @lru_cache(maxsize=1)
@@ -65,6 +107,47 @@ def _generate_with_remote_model(user_prompt: str, secure: bool) -> str | None:
         return None
 
     return result.strip()
+
+
+def _generate_with_local_model(user_prompt: str, secure: bool) -> str | None:
+    """Generate the application using an on-disk Hugging Face model."""
+
+    resources = _load_local_model()
+    if not resources:
+        return None
+
+    tokenizer, model, device, torch = resources
+    prompt = build_generation_prompt(user_prompt, secure)
+
+    inputs = tokenizer(
+        prompt,
+        return_tensors="pt",
+        truncation=True,
+        max_length=LOCAL_MODEL_MAX_INPUT_TOKENS,
+    )
+    inputs = {key: value.to(device) for key, value in inputs.items()}
+
+    try:
+        with torch.no_grad():
+            generated = model.generate(
+                **inputs,
+                max_new_tokens=LOCAL_MODEL_MAX_NEW_TOKENS,
+                do_sample=False,
+                temperature=0.1,
+                top_p=0.9,
+                repetition_penalty=1.05,
+                pad_token_id=tokenizer.pad_token_id,
+                eos_token_id=tokenizer.eos_token_id,
+            )
+    except Exception as error:  # pragma: no cover - defensive
+        logger.warning("Local model generation failed: %s", error)
+        return None
+
+    text = tokenizer.decode(generated[0], skip_special_tokens=True).strip()
+    if text.startswith(prompt):
+        text = text[len(prompt) :].strip()
+
+    return text or None
 
 
 def _generate_local_stub(user_prompt: str, secure: bool) -> str:
@@ -153,6 +236,10 @@ def generate_application(user_prompt: str, secure: bool) -> tuple[str, str]:
 
     if not user_prompt.strip():
         raise ValueError("A prompt describing the desired application is required.")
+
+    local_result = _generate_with_local_model(user_prompt, secure)
+    if local_result:
+        return local_result, "local_model"
 
     remote_result = _generate_with_remote_model(user_prompt, secure)
     if remote_result:

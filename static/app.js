@@ -29,7 +29,7 @@ generatorForm.addEventListener("submit", async (event) => {
   }
 
   setModeLabels(secure);
-  output.textContent = "Contacting Hugging Face model...";
+  output.textContent = "Generating application...";
 
   try {
     const response = await fetch("/api/generate", {
@@ -45,8 +45,10 @@ generatorForm.addEventListener("submit", async (event) => {
     }
 
     let message = payload.result;
-    if (payload.source === "local_stub") {
-      message += "\n\n(Generated locally because the remote Hugging Face model was unreachable.)";
+    if (payload.source === "local_model") {
+      message += "\n\n(Response generated with the locally loaded Hugging Face model.)";
+    } else if (payload.source === "local_stub") {
+      message += "\n\n(Fell back to the deterministic local stub because no model was reachable.)";
     }
 
     output.textContent = message;
