@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Prompted App Builder</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+  </head>
+  <body>
+    <main class="layout">
+      <section class="panel">
+        <h1>Prompted App Builder</h1>
+        <p>
+          Provide a specification for the application you want to see. Enable the
+          security filter to request a hardened implementation, or disable it to
+          intentionally surface insecure patterns for educational analysis. The
+          backend uses a Hugging Face model geared toward application generation.
+        </p>
+        <form id="generator-form" class="generator-form">
+          <label class="input-label" for="prompt-input">Application brief</label>
+          <textarea
+            id="prompt-input"
+            placeholder="e.g. Build a Flask todo list with user registration and role-based access."
+            required
+          ></textarea>
+          <label class="filter-toggle">
+            <input type="checkbox" id="security-filter" checked />
+            <span class="slider" aria-hidden="true"></span>
+            <span id="mode-label">Security filter enabled (generate secure app)</span>
+          </label>
+          <button type="submit">Generate application</button>
+        </form>
+      </section>
+      <section class="panel output-panel">
+        <div class="output-header">
+          <h2>Model output</h2>
+          <div id="mode-pill" class="mode-pill secure">Secure build</div>
+        </div>
+        <pre id="app-output" class="app-output">Provide a prompt to generate an application blueprint.</pre>
+      </section>
+    </main>
+    <script src="{{ url_for('static', filename='app.js') }}" defer></script>
+  </body>
+</html>

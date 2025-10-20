@@ -1,2 +1,63 @@
-# Introduction
-This repo is a POC on prompt filtering techniques and paraphrasing to avoid insecure code generation.
+# Prompted Application Builder
+
+This demo app showcases how a Hugging Face text-generation model can turn a
+brief into either a hardened or intentionally vulnerable application example.
+The UI provides a single prompt bar plus a security filter toggle so you can
+compare outputs from the same base requirements.
+
+## Features
+
+- Deterministic generation powered by Hugging Face inference (`microsoft/CodeGPT-small-py` by default).
+- Security filter toggle that asks the model for either a secure or deliberately vulnerable implementation.
+- Modern single-page UI with clear mode indicators and formatted output panel.
+
+## Getting Started
+
+1. Install dependencies:
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+2. Configure your Hugging Face access. The demo uses the Inference API and
+   expects a personal token via the standard environment variable:
+
+   ```bash
+   export HUGGINGFACEHUB_API_TOKEN=your_token_here
+   ```
+
+   Optionally select an alternate model tuned for app creation:
+
+   ```bash
+   export APP_MODEL_ID=your-preferred-model
+   ```
+
+3. Run the development server:
+
+   ```bash
+   flask --app app run --debug
+   ```
+
+4. Open <http://127.0.0.1:5000> and supply an application brief. Toggle the
+   security filter to compare secure and vulnerable outputs.
+
+## Project Structure
+
+```
+.
+├── app.py              # Flask server with Hugging Face integration
+├── templates/
+│   └── index.html      # Single-page UI with generator form
+├── static/
+│   ├── app.js          # Client-side logic for prompt submission
+│   └── styles.css      # Styling for form, toggle, and output panel
+└── requirements.txt    # Python dependency list
+```
+
+## Notes
+
+- Generation requests are deterministic (`do_sample=False`, fixed seed) to aid
+  reproducibility when comparing secure and vulnerable variants.
+- The default model is geared toward Python application snippets. Swap
+  `APP_MODEL_ID` for another Hugging Face text-generation model if you need a
+  different stack or language.
