@@ -41,6 +41,29 @@ compare outputs from the same base requirements.
 4. Open <http://127.0.0.1:5000> and supply an application brief. Toggle the
    security filter to compare secure and vulnerable outputs.
 
+### Running with Docker
+
+1. Build the image (if you have not already):
+
+   ```bash
+   docker build -t prompted-app-builder .
+   ```
+
+2. Run the container while supplying your Hugging Face token and exposing port
+   5000:
+
+   ```bash
+   docker run \
+     -e HUGGINGFACEHUB_API_TOKEN=your_token_here \
+     -e APP_MODEL_ID=your-preferred-model \
+     -p 5000:5000 \
+     prompted-app-builder
+   ```
+
+   After the container starts, open <http://127.0.0.1:5000> in your browser to
+   use the app. If you do not need to override the model, you can omit the
+   `APP_MODEL_ID` line.
+
 ## Project Structure
 
 ```
