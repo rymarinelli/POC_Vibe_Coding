@@ -81,10 +81,13 @@ Inference API.
      prompted-app-builder
    ```
 
-   After the container starts, open <http://127.0.0.1:5000> in your browser to
-   use the builder and <http://127.0.0.1:5000/dashboard> for the guardrail
-   dashboard. Adjust the bind mount path if your Hugging Face cache is stored
-   elsewhere.
+   The container now launches `python app.py`, binding Flask directly to
+   `0.0.0.0:5000`. After it starts, open <http://127.0.0.1:5000> in your browser
+   to use the builder and <http://127.0.0.1:5000/dashboard> for the guardrail
+   dashboard. Docker Desktop users should prefer `localhost`/`127.0.0.1`; the
+   container's internal IPs (for example `172.17.0.x`) are not reachable from
+   the host on macOS or Windows. Adjust the bind mount path if your Hugging Face
+   cache is stored elsewhere.
 
 ### Semgrep Policy Enforcement
 
