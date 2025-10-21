@@ -1,0 +1,11 @@
+rules:
+  - id: flask-no-debug-mode
+    message: Flask applications must not enable debug mode outside intentionally vulnerable fixtures.
+    metadata:
+      category: security
+      references:
+        - https://flask.palletsprojects.com/en/latest/debugging/#debug-mode
+      enforcement: docker-build
+    severity: ERROR
+    languages: [python]
+    pattern: $APP.run(..., debug=True, ...)

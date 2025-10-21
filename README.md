@@ -1,0 +1,136 @@
+# Prompted Application Builder
+
+This demo app showcases how a locally hosted Hugging Face text-generation model
+can turn a brief into either a hardened or intentionally vulnerable application
+example. The UI provides a single prompt bar plus a security filter toggle so
+you can compare outputs from the same base requirements without relying on the
+Inference API.
+
+## Features
+
+- Deterministic generation powered by an on-disk Hugging Face model (`microsoft/CodeGPT-small-py` by default).
+- Security filter toggle that asks the model for either a secure or deliberately vulnerable implementation.
+- Modern single-page UI with clear mode indicators, formatted output panel, and a live preview that renders generated HTML when available.
+- Deterministic local-only operation that never makes network calls once the model is cached.
+- Dedicated vibe protection dashboard with guardrail metrics for quick health checks.
+
+## Getting Started
+
+1. Install dependencies:
+
+   ```bash
+   pip install -r requirements.txt
+   ```
+
+2. Download a compact causal language model that fits in local storage and the
+   Hugging Face cache (for example, `microsoft/CodeGPT-small-py`). You can use
+   `huggingface-cli download` or run a short Python script once to cache the
+   weights while you have network access.
+
+3. Configure the server to point at the cached model. By default it looks for
+   `microsoft/CodeGPT-small-py`, so you only need to set variables if you use a
+   different identifier or want to adjust token limits:
+
+   ```bash
+   export APP_LOCAL_MODEL_ID=microsoft/CodeGPT-small-py  # change if needed
+   export APP_LOCAL_MODEL_LOCAL_ONLY=1                   # prevent remote downloads
+   export APP_LOCAL_MODEL_MAX_INPUT_TOKENS=768          # optional tweaks
+   export APP_LOCAL_MODEL_MAX_NEW_TOKENS=512            # optional tweaks
+   ```
+
+   Make sure `transformers` and `torch` are installed and the model weights are
+   present in the local Hugging Face cache directory before starting the app.
+
+4. Start the application. You can either invoke the Flask CLI or run the module
+   directly—both commands serve the UI on port 5000:
+
+   ```bash
+   # Option A: use the Flask CLI (works anywhere Flask is installed)
+   flask --app app run
+
+   # Option B: run the module directly (handy for Docker or Procfile setups)
+   python app.py
+   ```
+
+5. Open <http://127.0.0.1:5000> in your browser to reach the app builder. Supply
+   an application brief, toggle the security filter to compare secure and
+   vulnerable outputs, and inspect the `source` banner below the results. When
+   the model is unavailable the app falls back to a deterministic local stub so
+   you still receive example code for each mode. Use the navigation link in the
+   header—or browse to <http://127.0.0.1:5000/dashboard>—to review live vibe
+   protection metrics.
+
+### Running with Docker
+
+1. Build the image (if you have not already):
+
+   ```bash
+   docker build -t prompted-app-builder .
+   ```
+
+2. Run the container while exposing port 5000 and pointing at the cached
+   weights. Mount your local Hugging Face cache so the model files are
+   available inside the container:
+
+   ```bash
+   docker run \
+     -e APP_LOCAL_MODEL_ID=microsoft/CodeGPT-small-py \
+     -e APP_LOCAL_MODEL_LOCAL_ONLY=1 \
+     -v ~/.cache/huggingface:/root/.cache/huggingface:ro \
+     -p 5000:5000 \
+     prompted-app-builder
+   ```
+
+   The container now launches `python app.py`, binding Flask directly to
+   `0.0.0.0:5000`. After it starts, open <http://127.0.0.1:5000> in your browser
+   to use the builder and <http://127.0.0.1:5000/dashboard> for the guardrail
+   dashboard. Docker Desktop users should prefer `localhost`/`127.0.0.1`; the
+   container's internal IPs (for example `172.17.0.x`) are not reachable from
+   the host on macOS or Windows. Adjust the bind mount path if your Hugging Face
+   cache is stored elsewhere.
+
+### Semgrep Policy Enforcement
+
+This repository ships with a lightweight Semgrep policy that ensures debug mode
+remains disabled in production Flask code. The Dockerfile installs Semgrep
+temporarily during the image build and fails the build if a rule is violated.
+
+To run the same policy locally, install Semgrep (once) and invoke it against the
+provided configuration file:
+
+```bash
+pip install semgrep
+semgrep --error --config semgrep/ci.yml
+```
+
+If you add new intentional security anti-patterns for demonstration purposes,
+annotate those lines with `# nosemgrep` so the ruleset continues to enforce the
+project baseline without blocking vulnerable examples that are meant to exist.
+
+## Project Structure
+
+```
+.
+├── app.py              # Flask server with local Hugging Face model loading
+├── templates/
+│   ├── index.html      # Single-page UI with generator form & preview
+│   └── dashboard.html  # Metrics dashboard for vibe protection system
+├── static/
+│   ├── app.js          # Client-side logic for prompt submission & preview
+│   ├── dashboard.js    # Dashboard data hydration
+│   └── styles.css      # Styling for builder, preview, and dashboard panels
+└── requirements.txt    # Python dependency list
+```
+
+## Notes
+
+- Generation requests are deterministic (`do_sample=False`, fixed seed) to aid
+  reproducibility when comparing secure and vulnerable variants.
+- The default model is geared toward Python application snippets. Swap
+  `APP_LOCAL_MODEL_ID` for another Hugging Face text-generation model if you
+  need a different stack or language.
+- The API response includes a `source` field: `local_model` when the locally
+  loaded weights produced the answer and `local_stub` when the deterministic
+  fallback was required.
+- A `preview` field accompanies generation responses and is rendered in the UI
+  whenever the model (or deterministic stub) yields valid HTML.
