@@ -45,7 +45,7 @@ Inference API.
 
    ```bash
    # Option A: use the Flask CLI (works anywhere Flask is installed)
-   flask --app app run --debug
+   flask --app app run
 
    # Option B: run the module directly (handy for Docker or Procfile setups)
    python app.py
@@ -81,6 +81,24 @@ Inference API.
    After the container starts, open <http://127.0.0.1:5000> in your browser to
    use the dashboard. Adjust the bind mount path if your Hugging Face cache is
    stored elsewhere.
+
+### Semgrep Policy Enforcement
+
+This repository ships with a lightweight Semgrep policy that ensures debug mode
+remains disabled in production Flask code. The Dockerfile installs Semgrep
+temporarily during the image build and fails the build if a rule is violated.
+
+To run the same policy locally, install Semgrep (once) and invoke it against the
+provided configuration file:
+
+```bash
+pip install semgrep
+semgrep --error --config semgrep/ci.yml
+```
+
+If you add new intentional security anti-patterns for demonstration purposes,
+annotate those lines with `# nosemgrep` so the ruleset continues to enforce the
+project baseline without blocking vulnerable examples that are meant to exist.
 
 ## Project Structure
 

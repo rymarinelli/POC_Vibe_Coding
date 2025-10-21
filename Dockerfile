@@ -13,6 +13,11 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Copy application source
 COPY . .
 
+# Enforce Semgrep policies during the image build
+RUN pip install --no-cache-dir semgrep \
+    && semgrep --error --config semgrep/ci.yml \
+    && pip uninstall -y semgrep
+
 # Configure Flask
 ENV FLASK_APP=app.py \
     FLASK_RUN_HOST=0.0.0.0 \
