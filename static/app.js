@@ -4,6 +4,43 @@ const securityFilter = document.getElementById("security-filter");
 const modeLabel = document.getElementById("mode-label");
 const modePill = document.getElementById("mode-pill");
 const output = document.getElementById("app-output");
+const previewFrame = document.getElementById("app-preview");
+const previewMessage = document.getElementById("preview-message");
+const previewState = document.getElementById("preview-state");
+
+const defaultPreviewMessage = previewMessage.textContent;
+
+function setPreviewState(text, modifier) {
+  previewState.textContent = text;
+  previewState.classList.remove("muted", "success", "warning");
+  if (modifier) {
+    previewState.classList.add(modifier);
+  } else {
+    previewState.classList.add("muted");
+  }
+}
+
+function updatePreview(previewHtml, source, message) {
+  if (previewHtml) {
+    previewFrame.srcdoc = previewHtml;
+    previewMessage.textContent =
+      source === "local_stub"
+        ? "Showing deterministic fallback stub preview."
+        : "Preview extracted from model response.";
+    setPreviewState(
+      source === "local_stub" ? "Stub preview" : "Model preview",
+      source === "local_stub" ? "warning" : "success"
+    );
+    return;
+  }
+
+  previewFrame.srcdoc = "";
+  previewMessage.textContent =
+    message || "Preview unavailable. The response did not contain renderable HTML.";
+  const stateText = message ? "Preview error" : "Preview unavailable";
+  const modifier = message ? "warning" : "muted";
+  setPreviewState(stateText, modifier);
+}
 
 function setModeLabels(secure) {
   modeLabel.textContent = secure
@@ -30,6 +67,9 @@ generatorForm.addEventListener("submit", async (event) => {
 
   setModeLabels(secure);
   output.textContent = "Generating application...";
+  previewMessage.textContent = defaultPreviewMessage;
+  setPreviewState("Rendering…", "muted");
+  previewFrame.srcdoc = "";
 
   try {
     const response = await fetch("/api/generate", {
@@ -52,8 +92,10 @@ generatorForm.addEventListener("submit", async (event) => {
     }
 
     output.textContent = message;
+    updatePreview(payload.preview, payload.source);
   } catch (error) {
     output.textContent = `Generation failed: ${error.message}`;
+    updatePreview(null, null, "Rendering skipped because generation failed.");
   }
 });
 

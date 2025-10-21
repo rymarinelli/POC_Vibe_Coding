@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Vibe protection dashboard</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+  </head>
+  <body class="dashboard-body">
+    <nav class="top-nav">
+      <span class="brand">Vibe protection dashboard</span>
+      <a class="nav-link" href="{{ url_for('index') }}">Back to builder</a>
+    </nav>
+    <main class="dashboard-layout">
+      <header class="dashboard-header">
+        <h1>Vibe coding protection metrics</h1>
+        <p>Monitoring your secure vs. vulnerable generations and the health of protective rails.</p>
+        <p id="dashboard-updated" class="metric-footnote">Last updated: —</p>
+      </header>
+      <section class="metric-grid">
+        <article class="metric-card">
+          <span class="metric-label">Total generations</span>
+          <span class="metric-value" id="metric-requests">—</span>
+          <span class="metric-footnote">Across both secure and intentionally vulnerable builds.</span>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Secure builds</span>
+          <span class="metric-value" id="metric-secured">—</span>
+          <span class="metric-footnote" id="metric-secure-rate">Secure generation rate: —%</span>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Blocked deployments</span>
+          <span class="metric-value" id="metric-blocked">—</span>
+          <span class="metric-footnote" id="metric-block-rate">Block rate: —%</span>
+        </article>
+        <article class="metric-card">
+          <span class="metric-label">Latency</span>
+          <span class="metric-value" id="metric-latency">— ms</span>
+          <span class="metric-footnote" id="metric-latency-footnote">p95 latency: — ms</span>
+        </article>
+      </section>
+      <section class="metric-grid">
+        <article class="metric-card">
+          <span class="metric-label">Protection uptime</span>
+          <span class="metric-value" id="metric-uptime">—%</span>
+          <div class="uptime-bar"><span id="uptime-bar-fill" style="width: 0%"></span></div>
+          <span class="metric-footnote">Target uptime ≥ 99% for uninterrupted guardrails.</span>
+        </article>
+      </section>
+      <section class="recent-events">
+        <h2>Recent protection events</h2>
+        <div id="event-list"></div>
+      </section>
+      <section class="insights">
+        <h2>Insights &amp; recommendations</h2>
+        <ul id="insight-list"></ul>
+      </section>
+    </main>
+    <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>
+  </body>
+</html>

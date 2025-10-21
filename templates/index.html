@@ -7,6 +7,10 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
   </head>
   <body>
+    <nav class="top-nav">
+      <span class="brand">Prompted App Builder</span>
+      <a class="nav-link" href="{{ url_for('dashboard') }}">Vibe protection dashboard</a>
+    </nav>
     <main class="layout">
       <section class="panel">
         <h1>Prompted App Builder</h1>
@@ -37,6 +41,22 @@
           <div id="mode-pill" class="mode-pill secure">Secure build</div>
         </div>
         <pre id="app-output" class="app-output">Provide a prompt to generate an application blueprint.</pre>
+      </section>
+      <section class="panel preview-panel">
+        <div class="output-header">
+          <h2>Live preview</h2>
+          <div id="preview-state" class="preview-pill muted">Preview idle</div>
+        </div>
+        <iframe
+          id="app-preview"
+          class="app-preview"
+          title="Generated application preview"
+          sandbox="allow-forms allow-scripts allow-same-origin"
+        ></iframe>
+        <p id="preview-message" class="preview-message">
+          Generated applications will appear here when the response includes HTML or when the
+          deterministic stub is used.
+        </p>
       </section>
     </main>
     <script src="{{ url_for('static', filename='app.js') }}" defer></script>
