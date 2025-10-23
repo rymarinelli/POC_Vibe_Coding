@@ -25,6 +25,10 @@ def test_metrics_capture_generation_activity():
         json={"prompt": "Create a secure sample", "secure": True},
     )
     assert response_secure.status_code == 200
+    payload_secure = response_secure.get_json()
+    sandbox_secure = payload_secure.get("sandbox")
+    if sandbox_secure is not None:
+        assert isinstance(sandbox_secure.get("languages"), list)
 
     response_vulnerable = client.post(
         "/api/generate",

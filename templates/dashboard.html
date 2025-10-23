@@ -3,18 +3,26 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Vibe protection dashboard</title>
+    <title>Vanguard Cybersecurity dashboard</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
   </head>
   <body class="dashboard-body">
     <nav class="top-nav">
-      <span class="brand">Vibe protection dashboard</span>
+      <div class="nav-branding">
+        <span class="brand-mark">
+          <img src="{{ url_for('static', filename='vanguard-mark.svg') }}" alt="Vanguard Cybersecurity emblem" />
+        </span>
+        <div class="brand-text">
+          <span class="brand">Vanguard Cybersecurity</span>
+          <span class="nav-subtitle">Operations dashboard</span>
+        </div>
+      </div>
       <a class="nav-link" href="{{ url_for('index') }}">Back to builder</a>
     </nav>
     <main class="dashboard-layout">
       <header class="dashboard-header">
-        <h1>Vibe coding protection metrics</h1>
-        <p>Monitoring your secure vs. vulnerable generations and the health of protective rails.</p>
+        <h1>Vanguard cyber defense telemetry</h1>
+        <p>Monitor secure vs. vulnerable generations and the health of Vanguard protective rails.</p>
         <p id="dashboard-updated" class="metric-footnote">Last updated: —</p>
       </header>
       <section class="metric-grid">
@@ -54,6 +62,62 @@
       <section class="insights">
         <h2>Insights &amp; recommendations</h2>
         <ul id="insight-list"></ul>
+      </section>
+      <section class="architecture-panel">
+        <h2>Vanguard architecture risk map</h2>
+        <p class="panel-subtitle">
+          Latest generation visualised as a UML diagram with colour-coded risk levels for Vanguard teams.
+        </p>
+        <div class="uml-wrapper">
+          <svg
+            id="dashboard-uml-diagram"
+            class="uml-diagram"
+            role="img"
+            aria-label="Latest architecture risk map"
+          ></svg>
+          <div class="uml-sidecar">
+            <div id="dashboard-uml-empty" class="uml-empty">
+              Generate an application to populate the architecture overview.
+            </div>
+            <div id="dashboard-uml-details" class="uml-details hidden">
+              <h3 id="dashboard-uml-title"></h3>
+              <p id="dashboard-uml-risk" class="uml-details-risk"></p>
+              <p id="dashboard-uml-description" class="uml-details-description"></p>
+              <ul id="dashboard-uml-notes" class="uml-details-notes"></ul>
+            </div>
+            <section class="uml-insights">
+              <h3>Risk insights</h3>
+              <ul id="dashboard-uml-insights" class="uml-insights-list"></ul>
+            </section>
+          </div>
+        </div>
+      </section>
+      <section class="dependency-panel">
+        <h2>Dependency posture</h2>
+        <p class="panel-subtitle">
+          Review the most recent dependency analysis returned by the builder workflow.
+        </p>
+        <div id="dashboard-dependency-content" class="dependency-content hidden">
+          <ul id="dashboard-dependency-list" class="dependency-grid"></ul>
+        </div>
+        <p id="dashboard-dependency-empty" class="empty-state">
+          Dependency data will appear after generating an application.
+        </p>
+      </section>
+      <section class="dependency-panel">
+        <h2>Commit &amp; delivery timeline</h2>
+        <p class="panel-subtitle">
+          Suggested delivery cadence for the latest prompt, highlighting areas of focus.
+        </p>
+        <ol id="dashboard-commit-list" class="commit-timeline"></ol>
+        <p id="dashboard-commit-empty" class="empty-state">No commit timeline recorded yet.</p>
+      </section>
+      <section class="prompt-panel">
+        <h2>Recent prompt history</h2>
+        <p class="panel-subtitle">
+          A compact log of prompts processed by the builder, including validation mode and sandbox links.
+        </p>
+        <ul id="dashboard-history-list" class="history-list"></ul>
       </section>
     </main>
     <script src="{{ url_for('static', filename='dashboard.js') }}" defer></script>

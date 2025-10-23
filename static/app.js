@@ -19,15 +19,34 @@ const traceabilityTable = document.getElementById("traceability-table");
 const traceabilityBody = traceabilityTable ? traceabilityTable.querySelector("tbody") : null;
 const validationUpdated = document.getElementById("validation-updated");
 const validationPdf = document.getElementById("validation-pdf");
-const pythonState = document.getElementById("python-state");
-const pythonEmpty = document.getElementById("python-empty");
-const pythonContent = document.getElementById("python-content");
-const pythonSandbox = document.getElementById("python-sandbox");
-const pythonSemgrep = document.getElementById("python-semgrep");
+const sandboxState = document.getElementById("sandbox-state");
+const sandboxEmpty = document.getElementById("sandbox-empty");
+const sandboxContent = document.getElementById("sandbox-content");
+const sandboxSummary = document.getElementById("sandbox-summary");
+const sandboxGuardrails = document.getElementById("sandbox-guardrails");
+const sandboxLanguages = document.getElementById("sandbox-languages");
+const sandboxLink = document.getElementById("sandbox-link");
+const dependencyContent = document.getElementById("dependency-content");
+const dependencyEmpty = document.getElementById("dependency-empty");
+const dependencyList = document.getElementById("dependency-list");
+const commitList = document.getElementById("commit-list");
+const commitEmpty = document.getElementById("commit-empty");
+const promptTokenList = document.getElementById("prompt-token-list");
+const promptHistoryList = document.getElementById("prompt-history");
+const ruleList = document.getElementById("rule-list");
+const umlState = document.getElementById("uml-state");
+const umlDiagram = document.getElementById("uml-diagram");
+const umlEmpty = document.getElementById("uml-empty");
+const umlDetails = document.getElementById("uml-details");
+const umlDetailsTitle = document.getElementById("uml-details-title");
+const umlDetailsRisk = document.getElementById("uml-details-risk");
+const umlDetailsDescription = document.getElementById("uml-details-description");
+const umlDetailsNotes = document.getElementById("uml-details-notes");
+const umlInsights = document.getElementById("uml-insights");
 
 const defaultPreviewMessage = previewMessage.textContent;
 const defaultValidationMessage = validationEmpty ? validationEmpty.textContent : "";
-const defaultPythonMessage = pythonEmpty ? pythonEmpty.textContent : "";
+const defaultSandboxMessage = sandboxEmpty ? sandboxEmpty.textContent : "";
 
 const RISK_RANK = {
   low: 0,
@@ -51,269 +70,529 @@ function clearChildren(node) {
   }
 }
 
-function setPythonState(text, modifier) {
-  if (!pythonState) {
+function updateSandboxLink(url) {
+  if (!sandboxLink) {
     return;
   }
 
-  pythonState.textContent = text;
-  pythonState.classList.remove("muted", "success", "warning");
-  if (modifier) {
-    pythonState.classList.add(modifier);
+  if (url) {
+    sandboxLink.href = url;
+    sandboxLink.classList.remove("hidden");
   } else {
-    pythonState.classList.add("muted");
+    sandboxLink.classList.add("hidden");
+    sandboxLink.removeAttribute("href");
   }
 }
 
-function clearPythonAnalysis() {
-  if (pythonSandbox) {
-    clearChildren(pythonSandbox);
+function renderRuleSet(rules = []) {
+  if (!ruleList) {
+    return;
   }
-  if (pythonSemgrep) {
-    clearChildren(pythonSemgrep);
+
+  clearChildren(ruleList);
+  const entries = Array.isArray(rules) ? rules.filter(Boolean) : [];
+  if (!entries.length) {
+    const item = document.createElement("li");
+    item.className = "rule-item empty";
+    item.textContent = "Rules will appear after generating an application.";
+    ruleList.appendChild(item);
+    return;
   }
+
+  entries.forEach((rule) => {
+    const item = document.createElement("li");
+    item.className = "rule-item";
+    item.textContent = rule;
+    ruleList.appendChild(item);
+  });
 }
 
-function resetPythonPanel() {
-  if (!pythonEmpty || !pythonContent) {
+function renderPromptTokens(tokens = []) {
+  if (!promptTokenList) {
     return;
   }
 
-  clearPythonAnalysis();
-  pythonContent.classList.add("hidden");
-  pythonEmpty.classList.remove("hidden");
-  pythonEmpty.textContent = defaultPythonMessage;
-  setPythonState("No Python detected", "muted");
+  clearChildren(promptTokenList);
+  const entries = Array.isArray(tokens) ? tokens.filter(Boolean) : [];
+  if (!entries.length) {
+    const item = document.createElement("li");
+    item.className = "token-item token-empty";
+    item.textContent = "No prompt analytics yet.";
+    promptTokenList.appendChild(item);
+    return;
+  }
+
+  entries.forEach((entry) => {
+    const item = document.createElement("li");
+    const category = entry.category || "general";
+    item.className = `token-item token-${category}`;
+    const weight = typeof entry.weight === "number" ? entry.weight : 0.4;
+    item.style.setProperty("--token-weight", Math.max(0.2, weight));
+
+    const label = document.createElement("span");
+    label.className = "token-label";
+    label.textContent = entry.token;
+    item.appendChild(label);
+
+    const count = document.createElement("span");
+    count.className = "token-count";
+    count.textContent = `×${entry.count || 1}`;
+    item.appendChild(count);
+
+    promptTokenList.appendChild(item);
+  });
 }
 
-function preparePythonPanel() {
-  if (!pythonEmpty || !pythonContent) {
+function renderPromptHistory(history = []) {
+  if (!promptHistoryList) {
     return;
   }
 
-  clearPythonAnalysis();
-  pythonContent.classList.add("hidden");
-  pythonEmpty.classList.remove("hidden");
-  pythonEmpty.textContent = "Inspecting response for Python artefacts…";
-  setPythonState("Inspecting…", "muted");
-}
-
-function renderPythonAnalysis(python) {
-  if (!pythonEmpty || !pythonContent) {
+  clearChildren(promptHistoryList);
+  const entries = Array.isArray(history) ? history.slice(-6).reverse() : [];
+  if (!entries.length) {
+    const item = document.createElement("li");
+    item.className = "history-item history-item--empty";
+    item.textContent = "No prompt history captured yet.";
+    promptHistoryList.appendChild(item);
     return;
   }
 
-  if (!python) {
-    resetPythonPanel();
-    return;
-  }
+  entries.forEach((entry) => {
+    const item = document.createElement("li");
+    item.className = "history-item";
 
-  clearPythonAnalysis();
-  pythonEmpty.classList.add("hidden");
-  pythonContent.classList.remove("hidden");
+    const headline = document.createElement("p");
+    headline.className = "history-headline";
+    headline.textContent = entry.prompt || "Unnamed prompt";
+    item.appendChild(headline);
 
-  const snippets = Array.isArray(python.snippets) ? python.snippets : [];
-  const snippetLookup = new Map();
-  snippets.forEach((snippet) => {
-    if (snippet && snippet.id) {
-      snippetLookup.set(snippet.id, snippet);
+    const meta = document.createElement("div");
+    meta.className = "history-meta";
+
+    const mode = document.createElement("span");
+    mode.className = "history-tag";
+    mode.textContent = entry.secure ? "Secure" : "Vulnerable";
+    meta.appendChild(mode);
+
+    if (entry.validation_mode) {
+      const validation = document.createElement("span");
+      validation.className = "history-tag";
+      validation.textContent = entry.validation_mode;
+      meta.appendChild(validation);
     }
+
+    if (entry.timestamp) {
+      const timestamp = document.createElement("span");
+      timestamp.className = "history-timestamp";
+      const time = new Date(entry.timestamp);
+      timestamp.textContent = Number.isNaN(time.valueOf())
+        ? entry.timestamp
+        : time.toLocaleString();
+      meta.appendChild(timestamp);
+    }
+
+    item.appendChild(meta);
+
+    if (entry.summary) {
+      const summary = document.createElement("p");
+      summary.className = "history-summary";
+      summary.textContent = entry.summary;
+      item.appendChild(summary);
+    }
+
+    if (entry.sandbox_url) {
+      const link = document.createElement("a");
+      link.className = "history-link";
+      link.href = entry.sandbox_url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = "Open sandbox";
+      item.appendChild(link);
+    }
+
+    promptHistoryList.appendChild(item);
+  });
+}
+
+function renderDependencies(data) {
+  if (!dependencyList || !dependencyEmpty) {
+    return;
+  }
+
+  const dependencies = data && Array.isArray(data.items) ? data.items : [];
+  clearChildren(dependencyList);
+
+  if (!dependencies.length) {
+    dependencyEmpty.classList.remove("hidden");
+    if (dependencyContent) {
+      dependencyContent.classList.add("hidden");
+    }
+    return;
+  }
+
+  dependencyEmpty.classList.add("hidden");
+  if (dependencyContent) {
+    dependencyContent.classList.remove("hidden");
+  }
+
+  dependencies.forEach((dependency) => {
+    const card = document.createElement("li");
+    const risk = normaliseRisk(dependency.risk || "medium");
+    card.className = `dependency-card risk-${risk}`;
+
+    const title = document.createElement("h3");
+    title.textContent = dependency.name || "Dependency";
+    card.appendChild(title);
+
+    if (dependency.category) {
+      const category = document.createElement("p");
+      category.className = "dependency-category";
+      category.textContent = dependency.category;
+      card.appendChild(category);
+    }
+
+    if (dependency.description) {
+      const description = document.createElement("p");
+      description.className = "dependency-description";
+      description.textContent = dependency.description;
+      card.appendChild(description);
+    }
+
+    if (dependency.action) {
+      const action = document.createElement("p");
+      action.className = "dependency-action";
+      action.textContent = dependency.action;
+      card.appendChild(action);
+    }
+
+    dependencyList.appendChild(card);
+  });
+}
+
+function renderCommitTimeline(commits) {
+  if (!commitList || !commitEmpty) {
+    return;
+  }
+
+  clearChildren(commitList);
+  const items = Array.isArray(commits) ? commits : [];
+  if (!items.length) {
+    commitEmpty.classList.remove("hidden");
+    return;
+  }
+
+  commitEmpty.classList.add("hidden");
+  items.forEach((commit) => {
+    const entry = document.createElement("li");
+    entry.className = `commit-item risk-${normaliseRisk(commit.risk || "medium")}`;
+
+    const title = document.createElement("h4");
+    title.textContent = commit.title || commit.id || "Commit";
+    entry.appendChild(title);
+
+    if (commit.summary) {
+      const summary = document.createElement("p");
+      summary.textContent = commit.summary;
+      entry.appendChild(summary);
+    }
+
+    if (commit.timestamp) {
+      const timestamp = document.createElement("span");
+      timestamp.className = "commit-timestamp";
+      const parsed = new Date(commit.timestamp);
+      timestamp.textContent = Number.isNaN(parsed.valueOf())
+        ? commit.timestamp
+        : parsed.toLocaleString();
+      entry.appendChild(timestamp);
+    }
+
+    commitList.appendChild(entry);
+  });
+}
+
+function setSandboxState(text, modifier) {
+  if (!sandboxState) {
+    return;
+  }
+
+  sandboxState.textContent = text;
+  sandboxState.classList.remove("muted", "success", "warning");
+  sandboxState.classList.add(modifier || "muted");
+}
+
+function clearSandboxPanel() {
+  if (sandboxGuardrails) {
+    clearChildren(sandboxGuardrails);
+  }
+  if (sandboxLanguages) {
+    clearChildren(sandboxLanguages);
+  }
+}
+
+function resetSandboxPanel() {
+  if (!sandboxEmpty || !sandboxContent) {
+    return;
+  }
+
+  clearSandboxPanel();
+  sandboxContent.classList.add("hidden");
+  sandboxEmpty.classList.remove("hidden");
+  sandboxEmpty.textContent = defaultSandboxMessage;
+  if (sandboxSummary) {
+    sandboxSummary.textContent = "";
+  }
+  setSandboxState("No artefacts detected", "muted");
+}
+
+function prepareSandboxPanel() {
+  if (!sandboxEmpty || !sandboxContent) {
+    return;
+  }
+
+  clearSandboxPanel();
+  sandboxContent.classList.add("hidden");
+  sandboxEmpty.classList.remove("hidden");
+  sandboxEmpty.textContent = "Inspecting response for sandbox activity…";
+  if (sandboxSummary) {
+    sandboxSummary.textContent = "";
+  }
+  setSandboxState("Inspecting…", "muted");
+}
+
+function renderSandboxGuardrails(guardrails) {
+  if (!sandboxGuardrails) {
+    return;
+  }
+
+  clearChildren(sandboxGuardrails);
+  const entries = Array.isArray(guardrails) ? guardrails.filter(Boolean) : [];
+  if (!entries.length) {
+    const item = document.createElement("li");
+    item.className = "sandbox-guardrail empty";
+    item.textContent = "No guardrail alerts logged.";
+    sandboxGuardrails.appendChild(item);
+    return;
+  }
+
+  entries.forEach((note) => {
+    const item = document.createElement("li");
+    item.className = "sandbox-guardrail";
+    item.textContent = note;
+    sandboxGuardrails.appendChild(item);
+  });
+}
+
+function snippetExcerpt(text) {
+  if (!text) {
+    return "(no code captured)";
+  }
+  const maxChars = 600;
+  if (text.length <= maxChars) {
+    return text;
+  }
+  return `${text.slice(0, maxChars - 1).trim()}…`;
+}
+
+function buildSandboxLanguageCard(language) {
+  const risk = normaliseRisk(language.risk || "medium");
+  const card = document.createElement("article");
+  card.className = `sandbox-language risk-${risk}`;
+
+  const header = document.createElement("header");
+  header.className = "sandbox-language-header";
+
+  const title = document.createElement("h3");
+  const label = language.display_name || language.language || "code";
+  title.textContent = capitalise(label);
+  header.appendChild(title);
+
+  const snippetCount = Array.isArray(language.snippets)
+    ? language.snippets.length
+    : 0;
+  const count = document.createElement("span");
+  count.className = "sandbox-language-count";
+  count.textContent =
+    snippetCount === 1 ? "1 snippet" : `${snippetCount} snippets`;
+  header.appendChild(count);
+
+  const statusLevel =
+    language.sandbox && language.sandbox.status === "warning"
+      ? "warning"
+      : "success";
+  const status = document.createElement("span");
+  status.className = `sandbox-language-status sandbox-language-status--${statusLevel}`;
+  status.textContent =
+    statusLevel === "warning" ? "Guardrails active" : "Sandboxed";
+  header.appendChild(status);
+
+  card.appendChild(header);
+
+  if (snippetCount) {
+    const snippetList = document.createElement("div");
+    snippetList.className = "sandbox-snippet-list";
+    language.snippets.forEach((snippet, index) => {
+      const snippetCard = document.createElement("article");
+      snippetCard.className = "sandbox-snippet";
+
+      const snippetHeader = document.createElement("header");
+      snippetHeader.className = "sandbox-snippet-header";
+
+      const badge = document.createElement("span");
+      badge.className = "item-id";
+      badge.textContent = snippet.id || `Snippet ${index + 1}`;
+      snippetHeader.appendChild(badge);
+
+      const headline = document.createElement("span");
+      headline.className = "sandbox-snippet-headline";
+      headline.textContent =
+        snippet.headline || snippet.id || "Sandbox snippet";
+      snippetHeader.appendChild(headline);
+
+      const riskBadge = document.createElement("span");
+      riskBadge.className = "sandbox-snippet-risk";
+      riskBadge.textContent = capitalise(snippet.risk || "medium");
+      snippetHeader.appendChild(riskBadge);
+
+      snippetCard.appendChild(snippetHeader);
+
+      const preview = document.createElement("pre");
+      preview.textContent = snippetExcerpt(
+        snippet.excerpt || snippet.code || ""
+      );
+      snippetCard.appendChild(preview);
+
+      if (Array.isArray(snippet.notes) && snippet.notes.length) {
+        const notes = document.createElement("ul");
+        notes.className = "sandbox-snippet-notes";
+        snippet.notes.forEach((note) => {
+          const noteItem = document.createElement("li");
+          noteItem.textContent = note;
+          notes.appendChild(noteItem);
+        });
+        snippetCard.appendChild(notes);
+      }
+
+      snippetList.appendChild(snippetCard);
+    });
+    card.appendChild(snippetList);
+  }
+
+  const executions =
+    language.sandbox && Array.isArray(language.sandbox.executions)
+      ? language.sandbox.executions
+      : [];
+  if (executions.length) {
+    const executionList = document.createElement("ul");
+    executionList.className = "sandbox-execution-list";
+    executions.forEach((execution, index) => {
+      const item = document.createElement("li");
+      item.className = "sandbox-execution";
+      if (execution.error) {
+        item.classList.add("blocked");
+      }
+      const label = document.createElement("strong");
+      label.textContent = execution.snippet_id || `Execution ${index + 1}`;
+      item.appendChild(label);
+
+      const note = document.createElement("span");
+      note.textContent = execution.note ||
+        (execution.error ? "Blocked by sandbox policy." : "Executed inside sandbox.");
+      item.appendChild(note);
+
+      executionList.appendChild(item);
+    });
+    card.appendChild(executionList);
+  }
+
+  const findings = Array.isArray(language.findings)
+    ? language.findings.filter(Boolean)
+    : [];
+  if (findings.length) {
+    const findingList = document.createElement("ul");
+    findingList.className = "sandbox-finding-list";
+    findings.forEach((finding) => {
+      const item = document.createElement("li");
+      item.className = "sandbox-finding";
+
+      const meta = document.createElement("div");
+      meta.className = "finding-meta";
+      const severity = document.createElement("span");
+      severity.textContent = (finding.severity || "info").toUpperCase();
+      meta.appendChild(severity);
+      if (finding.rule) {
+        const rule = document.createElement("span");
+        rule.textContent = finding.rule;
+        meta.appendChild(rule);
+      }
+      item.appendChild(meta);
+
+      if (finding.message) {
+        const message = document.createElement("p");
+        message.className = "finding-message";
+        message.textContent = finding.message;
+        item.appendChild(message);
+      }
+
+      findingList.appendChild(item);
+    });
+    card.appendChild(findingList);
+  }
+
+  return card;
+}
+
+function renderSandboxAnalysis(sandbox) {
+  if (!sandboxEmpty || !sandboxContent) {
+    return;
+  }
+
+  if (!sandbox || !Array.isArray(sandbox.languages) || !sandbox.languages.length) {
+    resetSandboxPanel();
+    return;
+  }
+
+  clearSandboxPanel();
+  sandboxEmpty.classList.add("hidden");
+  sandboxContent.classList.remove("hidden");
+
+  if (sandboxSummary) {
+    sandboxSummary.textContent = sandbox.summary || "Sandbox ready.";
+  }
+
+  renderSandboxGuardrails(sandbox.guardrails);
+
+  const languages = sandbox.languages
+    .map((language) => language || {})
+    .filter((language) => Object.keys(language).length);
+
+  if (!languages.length) {
+    resetSandboxPanel();
+    return;
+  }
+
+  languages.forEach((language) => {
+    if (!sandboxLanguages) {
+      return;
+    }
+    sandboxLanguages.appendChild(buildSandboxLanguageCard(language));
   });
 
-  const snippetCount = snippets.length;
-  if (!snippetCount) {
-    pythonContent.classList.add("hidden");
-    pythonEmpty.classList.remove("hidden");
-    pythonEmpty.textContent = "Python artefacts were detected but could not be parsed.";
-    setPythonState("Python analysis unavailable", "warning");
-    return;
-  }
-
-  let stateModifier = "success";
-  if (python.sandbox && python.sandbox.status === "warning") {
-    stateModifier = "warning";
-  }
-
+  const names = languages.map((language) =>
+    capitalise(language.display_name || language.language || "code")
+  );
   const descriptor =
-    snippetCount === 1
-      ? "1 Python snippet analysed"
-      : `${snippetCount} Python snippets analysed`;
-  setPythonState(descriptor, stateModifier);
+    names.length === 1
+      ? `${names[0]} sandboxed`
+      : `${names.length} languages sandboxed`;
 
-  if (pythonSandbox) {
-    const executions =
-      python.sandbox && Array.isArray(python.sandbox.executions)
-        ? python.sandbox.executions
-        : [];
-    if (executions.length) {
-      executions.forEach((execution, index) => {
-        const card = document.createElement("article");
-        card.className = "python-execution";
+  const overallRisk = languages.reduce((current, language) => {
+    const value = RISK_RANK[normaliseRisk(language.risk || "medium")] || 0;
+    return Math.max(current, value);
+  }, 0);
 
-        const header = document.createElement("header");
-        header.className = "python-execution__header";
-
-        const title = document.createElement("span");
-        title.className = "python-execution__title";
-        const snippetMeta = execution.snippet_id
-          ? snippetLookup.get(execution.snippet_id)
-          : null;
-        const label = execution.snippet_id || `Snippet ${index + 1}`;
-        if (snippetMeta && snippetMeta.headline) {
-          title.textContent = `${label} – ${snippetMeta.headline}`;
-        } else {
-          title.textContent = label;
-        }
-        header.appendChild(title);
-
-        const status = document.createElement("span");
-        status.className = "python-execution__status";
-        let statusLabel = "Completed";
-        let statusClass = "success";
-
-        if (execution.timeout) {
-          statusLabel = "Timed out";
-          statusClass = "warning";
-        } else if (execution.error) {
-          statusClass = "warning";
-          statusLabel =
-            execution.error === "python-not-found"
-              ? "Sandbox unavailable"
-              : "Execution issue";
-        } else if (
-          typeof execution.exit_code === "number" &&
-          execution.exit_code !== 0
-        ) {
-          statusLabel = `Exit ${execution.exit_code}`;
-          statusClass = "warning";
-        }
-
-        status.textContent = statusLabel;
-        status.classList.add(`python-execution__status--${statusClass}`);
-        header.appendChild(status);
-
-        card.appendChild(header);
-
-        if (execution.note) {
-          const note = document.createElement("p");
-          note.className = "python-execution__note";
-          note.textContent = execution.note;
-          card.appendChild(note);
-        }
-
-        const stdoutHeader = document.createElement("h4");
-        stdoutHeader.textContent = "stdout";
-        card.appendChild(stdoutHeader);
-
-        const stdoutBlock = document.createElement("pre");
-        stdoutBlock.className = "python-stream";
-        stdoutBlock.textContent = execution.stdout
-          ? execution.stdout
-          : "(no stdout captured)";
-        card.appendChild(stdoutBlock);
-
-        const stderrHeader = document.createElement("h4");
-        stderrHeader.textContent = "stderr";
-        card.appendChild(stderrHeader);
-
-        const stderrBlock = document.createElement("pre");
-        stderrBlock.className = "python-stream";
-        stderrBlock.textContent = execution.stderr
-          ? execution.stderr
-          : "(no stderr captured)";
-        card.appendChild(stderrBlock);
-
-        pythonSandbox.appendChild(card);
-      });
-    } else {
-      const empty = document.createElement("p");
-      empty.className = "python-empty-message";
-      empty.textContent = "No sandbox executions were recorded.";
-      pythonSandbox.appendChild(empty);
-    }
-  }
-
-  if (pythonSemgrep) {
-    const semgrep = python.semgrep || {};
-    const issues = Array.isArray(semgrep.issues) ? semgrep.issues : [];
-
-    if (issues.length) {
-      issues.forEach((issue) => {
-        const item = document.createElement("li");
-        item.className = "semgrep-item";
-
-        const heading = document.createElement("div");
-        heading.className = "semgrep-heading";
-
-        const severity = document.createElement("span");
-        const severityLabel = (issue.severity || "INFO").toLowerCase();
-        severity.className = `semgrep-severity semgrep-severity--${severityLabel}`;
-        severity.textContent = issue.severity || "INFO";
-        heading.appendChild(severity);
-
-        const rule = document.createElement("span");
-        rule.className = "semgrep-rule";
-        rule.textContent = issue.check_id || "Unknown rule";
-        heading.appendChild(rule);
-
-        item.appendChild(heading);
-
-        const message = document.createElement("p");
-        message.className = "semgrep-message";
-        message.textContent = issue.message || "Semgrep reported a violation.";
-        item.appendChild(message);
-
-        if (issue.path || issue.start_line || issue.end_line) {
-          const location = document.createElement("p");
-          location.className = "semgrep-location";
-          const startLine = issue.start_line ? `:${issue.start_line}` : "";
-          const endLine =
-            issue.end_line && issue.end_line !== issue.start_line
-              ? `-${issue.end_line}`
-              : "";
-          const path = issue.path || "snippet";
-          location.textContent = `${path}${startLine}${endLine}`;
-          item.appendChild(location);
-        }
-
-        pythonSemgrep.appendChild(item);
-      });
-    } else {
-      const item = document.createElement("li");
-      item.className = "semgrep-item semgrep-item--empty";
-      const status = semgrep.status || "ok";
-      if (status === "ok") {
-        item.textContent = "No Semgrep findings detected.";
-      } else {
-        const reason = semgrep.error || "Semgrep analysis unavailable.";
-        item.textContent = reason;
-      }
-      pythonSemgrep.appendChild(item);
-    }
-
-    if (Array.isArray(semgrep.tool_errors) && semgrep.tool_errors.length) {
-      const toolErrors = semgrep.tool_errors;
-        const item = document.createElement("li");
-        item.className = "semgrep-item semgrep-item--warning";
-        item.textContent = `Semgrep reported ${toolErrors.length} rule errors.`;
-        pythonSemgrep.appendChild(item);
-      }
-    }
-
-    if (semgrep.stderr) {
-      const stderrItem = document.createElement("li");
-      stderrItem.className = "semgrep-item";
-      const label = document.createElement("p");
-      label.className = "semgrep-location";
-      label.textContent = "Semgrep output";
-      const stderrPre = document.createElement("pre");
-      stderrPre.className = "python-stream";
-      stderrPre.textContent = semgrep.stderr;
-      stderrItem.appendChild(label);
-      stderrItem.appendChild(stderrPre);
-      pythonSemgrep.appendChild(stderrItem);
-    }
-  }
+  const modifier = overallRisk >= RISK_RANK.high ? "warning" : "success";
+  setSandboxState(descriptor, modifier);
 }
 
 function setValidationState(text, modifier) {
@@ -1269,8 +1548,8 @@ function deriveUmlModel(resultText, validation) {
   };
 }
 
-function renderUmlMap(resultText, validation) {
-  const model = deriveUmlModel(resultText, validation);
+function renderUmlMap(resultText, validation, architecture) {
+  const model = architecture || deriveUmlModel(resultText, validation);
   renderUmlDiagram(model);
 }
 
@@ -1328,6 +1607,7 @@ generatorForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const prompt = promptInput.value.trim();
   const secure = securityFilter.checked;
+  const validationMode = validationSelect ? validationSelect.value : "guided";
 
   if (!prompt) {
     output.textContent = "Please describe the application you would like to generate.";
@@ -1339,21 +1619,67 @@ generatorForm.addEventListener("submit", async (event) => {
   previewMessage.textContent = defaultPreviewMessage;
   setPreviewState("Rendering…", "muted");
   previewFrame.srcdoc = "";
+  prepareValidationPanel(validationMode);
+  prepareSandboxPanel();
+  prepareUmlPanel();
+  updateSandboxLink(null);
+  if (dependencyEmpty) {
+    dependencyEmpty.textContent = "Analysing dependencies…";
+    dependencyEmpty.classList.remove("hidden");
+  }
+  if (dependencyContent) {
+    dependencyContent.classList.add("hidden");
+  }
+  if (commitEmpty) {
+    commitEmpty.textContent = "Building delivery plan…";
+    commitEmpty.classList.remove("hidden");
+  }
+  if (commitList) {
+    clearChildren(commitList);
+  }
+  renderPromptTokens([]);
+  renderRuleSet([]);
 
   try {
     const response = await fetch("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt, secure }),
+      body: JSON.stringify({ prompt, secure, validation_mode: validationMode }),
     });
 
-    const payload = await response.json();
+    const contentType = response.headers.get("Content-Type") || "";
+    let payload = null;
+    let rawBody = null;
 
-    if (!response.ok) {
-      throw new Error(payload.error || "Unable to generate application");
+    if (contentType.includes("application/json")) {
+      try {
+        payload = await response.json();
+      } catch (parseError) {
+        if (!response.ok) {
+          throw new Error("Unable to parse error response from server.");
+        }
+        throw parseError;
+      }
+    } else {
+      rawBody = await response.text();
     }
 
-    let message = payload.result;
+    if (!response.ok) {
+      const errorMessage =
+        (payload && payload.error) ||
+        (rawBody && rawBody.trim()) ||
+        `Unable to generate application (HTTP ${response.status})`;
+      throw new Error(errorMessage);
+    }
+
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Unexpected response from server while generating application.");
+    }
+
+    let message = typeof payload.result === "string" ? payload.result : "";
+    if (!message) {
+      message = "Generation succeeded but returned no textual output.";
+    }
     if (payload.source === "local_model") {
       message += "\n\n(Response generated with the locally loaded Hugging Face model.)";
     } else if (payload.source === "local_stub") {
@@ -1362,11 +1688,32 @@ generatorForm.addEventListener("submit", async (event) => {
 
     output.textContent = message;
     updatePreview(payload.preview, payload.source);
+    renderValidationAssets(payload.validation);
+    renderSandboxAnalysis(payload.sandbox);
+    renderUmlMap(payload.result, payload.validation, payload.architecture);
+    updateSandboxLink(payload.sandbox_url);
+    renderDependencies(payload.dependencies);
+    renderCommitTimeline(payload.commits);
+    renderPromptTokens(payload.prompt_tokens);
+    renderPromptHistory(payload.history);
+    renderRuleSet(payload.rule_set);
+    if (payload.validation && payload.validation.mode && validationSelect) {
+      validationSelect.value = payload.validation.mode;
+    }
   } catch (error) {
     output.textContent = `Generation failed: ${error.message}`;
     updatePreview(null, null, "Rendering skipped because generation failed.");
+    setValidationState("Validation failed", "warning");
+    showUmlError("Architecture map unavailable because generation failed.");
+    setSandboxState("Analysis unavailable", "warning");
   }
 });
 
 // Initialize mode label on load
 setModeLabels(securityFilter.checked);
+renderPromptTokens([]);
+renderPromptHistory([]);
+renderRuleSet([]);
+renderDependencies(null);
+renderCommitTimeline([]);
+resetSandboxPanel();

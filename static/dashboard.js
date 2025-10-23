@@ -10,6 +10,25 @@ const uptimeBarFill = document.getElementById("uptime-bar-fill");
 const updatedEl = document.getElementById("dashboard-updated");
 const eventListEl = document.getElementById("event-list");
 const insightListEl = document.getElementById("insight-list");
+const dashboardUmlDiagram = document.getElementById("dashboard-uml-diagram");
+const dashboardUmlEmpty = document.getElementById("dashboard-uml-empty");
+const dashboardUmlDetails = document.getElementById("dashboard-uml-details");
+const dashboardUmlTitle = document.getElementById("dashboard-uml-title");
+const dashboardUmlRisk = document.getElementById("dashboard-uml-risk");
+const dashboardUmlDescription = document.getElementById("dashboard-uml-description");
+const dashboardUmlNotes = document.getElementById("dashboard-uml-notes");
+const dashboardUmlInsights = document.getElementById("dashboard-uml-insights");
+const dependencyContentEl = document.getElementById("dashboard-dependency-content");
+const dependencyListEl = document.getElementById("dashboard-dependency-list");
+const dependencyEmptyEl = document.getElementById("dashboard-dependency-empty");
+const commitListEl = document.getElementById("dashboard-commit-list");
+const commitEmptyEl = document.getElementById("dashboard-commit-empty");
+const historyListEl = document.getElementById("dashboard-history-list");
+
+const DASHBOARD_UML_COLUMNS = ["actor", "interface", "service", "data", "external"];
+let dashboardUmlModel = null;
+let dashboardActiveNode = null;
+const RISK_RANK = { low: 0, medium: 1, high: 2, critical: 3 };
 
 function formatPercent(value) {
   if (value === undefined || value === null || Number.isNaN(value)) {
@@ -23,6 +42,32 @@ function formatNumber(value) {
     return "—";
   }
   return Number(value).toLocaleString();
+}
+
+function clearChildren(node) {
+  if (!node) {
+    return;
+  }
+  while (node.firstChild) {
+    node.removeChild(node.firstChild);
+  }
+}
+
+function normaliseRisk(value) {
+  if (!value) {
+    return "medium";
+  }
+  const lowered = String(value).toLowerCase();
+  if (["low", "medium", "high", "critical"].includes(lowered)) {
+    return lowered;
+  }
+  if (lowered === "moderate") {
+    return "medium";
+  }
+  if (lowered === "blocker") {
+    return "critical";
+  }
+  return "medium";
 }
 
 function renderEvents(events = []) {
@@ -72,6 +117,355 @@ function renderInsights(insights = []) {
   });
 }
 
+function renderDashboardDependencies(data) {
+  if (!dependencyListEl || !dependencyEmptyEl) {
+    return;
+  }
+
+  const dependencies = data && Array.isArray(data.items) ? data.items : [];
+  clearChildren(dependencyListEl);
+  if (!dependencies.length) {
+    dependencyEmptyEl.classList.remove("hidden");
+    if (dependencyContentEl) {
+      dependencyContentEl.classList.add("hidden");
+    }
+    return;
+  }
+
+  dependencyEmptyEl.classList.add("hidden");
+  if (dependencyContentEl) {
+    dependencyContentEl.classList.remove("hidden");
+  }
+
+  dependencies.forEach((dependency) => {
+    const card = document.createElement("li");
+    card.className = `dependency-card risk-${normaliseRisk(dependency.risk)}`;
+
+    const title = document.createElement("h3");
+    title.textContent = dependency.name || "Dependency";
+    card.appendChild(title);
+
+    if (dependency.category) {
+      const category = document.createElement("p");
+      category.className = "dependency-category";
+      category.textContent = dependency.category;
+      card.appendChild(category);
+    }
+
+    if (dependency.description) {
+      const description = document.createElement("p");
+      description.className = "dependency-description";
+      description.textContent = dependency.description;
+      card.appendChild(description);
+    }
+
+    if (dependency.action) {
+      const action = document.createElement("p");
+      action.className = "dependency-action";
+      action.textContent = dependency.action;
+      card.appendChild(action);
+    }
+
+    dependencyListEl.appendChild(card);
+  });
+}
+
+function renderDashboardCommits(commits) {
+  if (!commitListEl || !commitEmptyEl) {
+    return;
+  }
+
+  clearChildren(commitListEl);
+  const items = Array.isArray(commits) ? commits : [];
+  if (!items.length) {
+    commitEmptyEl.classList.remove("hidden");
+    return;
+  }
+
+  commitEmptyEl.classList.add("hidden");
+  items.forEach((commit) => {
+    const entry = document.createElement("li");
+    entry.className = `commit-item risk-${normaliseRisk(commit.risk)}`;
+
+    const title = document.createElement("h4");
+    title.textContent = commit.title || commit.id || "Commit";
+    entry.appendChild(title);
+
+    if (commit.summary) {
+      const summary = document.createElement("p");
+      summary.textContent = commit.summary;
+      entry.appendChild(summary);
+    }
+
+    if (commit.timestamp) {
+      const timestamp = document.createElement("span");
+      timestamp.className = "commit-timestamp";
+      const parsed = new Date(commit.timestamp);
+      timestamp.textContent = Number.isNaN(parsed.valueOf())
+        ? commit.timestamp
+        : parsed.toLocaleString();
+      entry.appendChild(timestamp);
+    }
+
+    commitListEl.appendChild(entry);
+  });
+}
+
+function renderDashboardHistory(history) {
+  if (!historyListEl) {
+    return;
+  }
+
+  clearChildren(historyListEl);
+  const entries = Array.isArray(history) ? history.slice(-10).reverse() : [];
+  if (!entries.length) {
+    const item = document.createElement("li");
+    item.className = "history-item history-item--empty";
+    item.textContent = "No prompt history captured yet.";
+    historyListEl.appendChild(item);
+    return;
+  }
+
+  entries.forEach((entry) => {
+    const item = document.createElement("li");
+    item.className = "history-item";
+
+    const headline = document.createElement("p");
+    headline.className = "history-headline";
+    headline.textContent = entry.prompt || "Prompt";
+    item.appendChild(headline);
+
+    const meta = document.createElement("div");
+    meta.className = "history-meta";
+
+    const mode = document.createElement("span");
+    mode.className = "history-tag";
+    mode.textContent = entry.secure ? "Secure" : "Vulnerable";
+    meta.appendChild(mode);
+
+    if (entry.validation_mode) {
+      const validation = document.createElement("span");
+      validation.className = "history-tag";
+      validation.textContent = entry.validation_mode;
+      meta.appendChild(validation);
+    }
+
+    if (entry.timestamp) {
+      const timestamp = document.createElement("span");
+      timestamp.className = "history-timestamp";
+      const parsed = new Date(entry.timestamp);
+      timestamp.textContent = Number.isNaN(parsed.valueOf())
+        ? entry.timestamp
+        : parsed.toLocaleString();
+      meta.appendChild(timestamp);
+    }
+
+    item.appendChild(meta);
+
+    if (entry.summary) {
+      const summary = document.createElement("p");
+      summary.className = "history-summary";
+      summary.textContent = entry.summary;
+      item.appendChild(summary);
+    }
+
+    if (entry.sandbox_url) {
+      const link = document.createElement("a");
+      link.className = "history-link";
+      link.href = entry.sandbox_url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = "Open sandbox";
+      item.appendChild(link);
+    }
+
+    historyListEl.appendChild(item);
+  });
+}
+
+function dashboardApplyHighlight(nodeId) {
+  if (!dashboardUmlDiagram) {
+    return;
+  }
+  const nodes = dashboardUmlDiagram.querySelectorAll(".uml-node");
+  nodes.forEach((node) => {
+    node.classList.toggle("active", Boolean(nodeId) && node.dataset.nodeId === nodeId);
+  });
+}
+
+function dashboardShowDetails(node) {
+  if (!dashboardUmlDetails || !dashboardUmlTitle) {
+    return;
+  }
+
+  if (!node) {
+    dashboardUmlDetails.classList.add("hidden");
+    return;
+  }
+
+  dashboardUmlDetails.classList.remove("hidden");
+  dashboardUmlTitle.textContent = node.label || node.id;
+  if (dashboardUmlRisk) {
+    dashboardUmlRisk.textContent = `${(node.risk || "medium").toUpperCase()} risk`;
+  }
+  if (dashboardUmlDescription) {
+    dashboardUmlDescription.textContent = node.description || "No description available.";
+  }
+  if (dashboardUmlNotes) {
+    clearChildren(dashboardUmlNotes);
+    const notes = Array.isArray(node.notes) ? node.notes : [];
+    if (!notes.length) {
+      const item = document.createElement("li");
+      item.textContent = "No additional notes.";
+      dashboardUmlNotes.appendChild(item);
+    } else {
+      notes.forEach((note) => {
+        const item = document.createElement("li");
+        item.textContent = note;
+        dashboardUmlNotes.appendChild(item);
+      });
+    }
+  }
+}
+
+function renderDashboardUml(model) {
+  if (!dashboardUmlDiagram || !dashboardUmlEmpty) {
+    return;
+  }
+
+  dashboardUmlModel = model;
+  dashboardActiveNode = null;
+  clearChildren(dashboardUmlDiagram);
+
+  if (!model || !Array.isArray(model.nodes) || !model.nodes.length) {
+    dashboardUmlEmpty.classList.remove("hidden");
+    if (dashboardUmlDetails) {
+      dashboardUmlDetails.classList.add("hidden");
+    }
+    if (dashboardUmlInsights) {
+      clearChildren(dashboardUmlInsights);
+    }
+    return;
+  }
+
+  dashboardUmlEmpty.classList.add("hidden");
+
+  const bounds = dashboardUmlDiagram.getBoundingClientRect();
+  const width = Math.max(bounds.width || 720, 720);
+  const height = Math.max(bounds.height || 360, 360);
+  dashboardUmlDiagram.setAttribute("viewBox", `0 0 ${width} ${height}`);
+
+  const columns = new Map();
+  model.nodes.forEach((node) => {
+    const column = DASHBOARD_UML_COLUMNS.includes(node.type) ? node.type : "service";
+    if (!columns.has(column)) {
+      columns.set(column, []);
+    }
+    columns.get(column).push(node);
+  });
+
+  const activeColumns = DASHBOARD_UML_COLUMNS.filter((column) => columns.has(column));
+  const columnCount = activeColumns.length || 1;
+
+  activeColumns.forEach((column, index) => {
+    const columnNodes = columns.get(column) || [];
+    const x = Math.round(((index + 1) * width) / (columnCount + 1));
+    const step = height / (columnNodes.length + 1);
+    columnNodes.forEach((node, position) => {
+      node.position = { x, y: Math.round(step * (position + 1)) };
+    });
+  });
+
+  const namespace = "http://www.w3.org/2000/svg";
+  const nodeById = new Map(model.nodes.map((node) => [node.id, node]));
+
+  if (Array.isArray(model.edges)) {
+    model.edges.forEach((edge) => {
+      const source = nodeById.get(edge.source);
+      const target = nodeById.get(edge.target);
+      if (!source || !target || !source.position || !target.position) {
+        return;
+      }
+      const path = document.createElementNS(namespace, "path");
+      const midX = (source.position.x + target.position.x) / 2;
+      const d = `M${source.position.x} ${source.position.y} C ${midX} ${source.position.y}, ${midX} ${target.position.y}, ${target.position.x} ${target.position.y}`;
+      path.setAttribute("d", d);
+      path.classList.add("uml-edge");
+      path.dataset.source = source.id;
+      path.dataset.target = target.id;
+      dashboardUmlDiagram.appendChild(path);
+    });
+  }
+
+  model.nodes.forEach((node) => {
+    if (!node.position) {
+      return;
+    }
+    const group = document.createElementNS(namespace, "g");
+    group.classList.add("uml-node", `risk-${normaliseRisk(node.risk)}`);
+    group.dataset.nodeId = node.id;
+    group.setAttribute("transform", `translate(${node.position.x} ${node.position.y})`);
+    group.setAttribute("tabindex", "0");
+
+    const rect = document.createElementNS(namespace, "rect");
+    group.appendChild(rect);
+
+    const label = document.createElementNS(namespace, "text");
+    label.textContent = node.label;
+    label.setAttribute("y", "-6");
+    group.appendChild(label);
+
+    const riskLabel = document.createElementNS(namespace, "text");
+    riskLabel.textContent = `${normaliseRisk(node.risk).toUpperCase()} risk`;
+    riskLabel.setAttribute("y", "16");
+    riskLabel.classList.add("uml-risk-label");
+    group.appendChild(riskLabel);
+
+    group.addEventListener("mouseenter", () => {
+      dashboardApplyHighlight(node.id);
+    });
+    group.addEventListener("mouseleave", () => {
+      dashboardApplyHighlight(dashboardActiveNode);
+    });
+    group.addEventListener("click", () => {
+      dashboardActiveNode = node.id;
+      dashboardApplyHighlight(node.id);
+      dashboardShowDetails(node);
+    });
+
+    dashboardUmlDiagram.appendChild(group);
+  });
+
+  if (dashboardUmlInsights) {
+    clearChildren(dashboardUmlInsights);
+    const insights = Array.isArray(model.insights) ? model.insights.filter(Boolean) : [];
+    if (!insights.length) {
+      const item = document.createElement("li");
+      item.className = "empty";
+      item.textContent = "No elevated risks detected.";
+      dashboardUmlInsights.appendChild(item);
+    } else {
+      insights.forEach((insight) => {
+        const item = document.createElement("li");
+        item.textContent = insight;
+        dashboardUmlInsights.appendChild(item);
+      });
+    }
+  }
+
+  const sorted = [...model.nodes].sort(
+    (a, b) => (RISK_RANK[normaliseRisk(b.risk)] || 0) - (RISK_RANK[normaliseRisk(a.risk)] || 0),
+  );
+  const initialNode = sorted[0];
+  if (initialNode) {
+    dashboardActiveNode = initialNode.id;
+    dashboardApplyHighlight(initialNode.id);
+    dashboardShowDetails(initialNode);
+  } else {
+    dashboardShowDetails(null);
+  }
+}
+
 async function loadMetrics() {
   try {
     const response = await fetch("/api/metrics");
@@ -115,10 +509,18 @@ async function loadMetrics() {
 
     renderEvents(data.recent_events || []);
     renderInsights(data.insights || []);
+    renderDashboardUml(data.architecture);
+    renderDashboardDependencies(data.dependencies);
+    renderDashboardCommits(data.commits);
+    renderDashboardHistory(data.history);
   } catch (error) {
     updatedEl.textContent = `Failed to load metrics: ${error.message}`;
     eventListEl.innerHTML = "<p>Unable to fetch events.</p>";
     insightListEl.innerHTML = "";
+    renderDashboardUml(null);
+    renderDashboardDependencies(null);
+    renderDashboardCommits(null);
+    renderDashboardHistory(null);
   }
 }
 

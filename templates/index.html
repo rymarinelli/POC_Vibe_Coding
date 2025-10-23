@@ -3,60 +3,261 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Prompted App Builder</title>
+    <title>Vanguard Cybersecurity Builder</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
   </head>
   <body>
+    <div class="page-backdrop" aria-hidden="true"></div>
     <nav class="top-nav">
-      <span class="brand">Prompted App Builder</span>
-      <a class="nav-link" href="{{ url_for('dashboard') }}">Vibe protection dashboard</a>
+      <div class="nav-branding">
+        <span class="brand-mark">
+          <img src="{{ url_for('static', filename='vanguard-mark.svg') }}" alt="Vanguard Cybersecurity emblem" />
+        </span>
+        <div class="brand-text">
+          <span class="brand">Vanguard Cybersecurity</span>
+          <span class="nav-subtitle">Secure automation studio</span>
+        </div>
+      </div>
+      <div class="nav-actions">
+        <a class="nav-link" href="{{ url_for('dashboard') }}">Operations dashboard</a>
+      </div>
     </nav>
-    <main class="layout">
-      <section class="panel">
-        <h1>Prompted App Builder</h1>
-        <p>
-          Provide a specification for the application you want to see. Enable the
-          security filter to request a hardened implementation, or disable it to
-          intentionally surface insecure patterns for educational analysis. The
-          backend uses a Hugging Face model geared toward application generation.
+    <header class="hero">
+      <div class="hero-content">
+        <p class="hero-eyebrow">Vanguard cyber lab</p>
+        <h1 class="hero-title">Compose resilient applications inside the Vanguard command center</h1>
+        <p class="hero-copy">
+          Describe your objective and the builder shapes a Vanguard-hardened sandbox, blue-coded risk map,
+          dependency intelligence, and validation dossier automatically. Toggle the security filter to
+          simulate red-team scenarios or deliver secure-by-default playbooks.
         </p>
-        <form id="generator-form" class="generator-form">
-          <label class="input-label" for="prompt-input">Application brief</label>
-          <textarea
-            id="prompt-input"
-            placeholder="e.g. Build a Flask todo list with user registration and role-based access."
-            required
-          ></textarea>
-          <label class="filter-toggle">
-            <input type="checkbox" id="security-filter" checked />
-            <span class="slider" aria-hidden="true"></span>
-            <span id="mode-label">Security filter enabled (generate secure app)</span>
-          </label>
-          <button type="submit">Generate application</button>
-        </form>
+      </div>
+    </header>
+    <main class="app-shell">
+      <section class="workspace-grid">
+        <article class="panel generator-panel">
+          <h2 class="panel-title">Generate application</h2>
+          <p class="panel-description">
+            Prompts feed directly into Vanguard's secure local generation pipeline. Validation artefacts
+            and an auditable sandbox spin up automatically for every iteration.
+          </p>
+          <form id="generator-form" class="generator-form">
+            <div class="input-group">
+              <div class="input-stack">
+                <label class="input-label" for="prompt-input">Application brief</label>
+                <textarea
+                  id="prompt-input"
+                  placeholder="e.g. Build a Flask dashboard with admin analytics and risk visualisation."
+                  required
+                ></textarea>
+              </div>
+              <div class="input-stack">
+                <label class="input-label" for="validation-select">Validation mode</label>
+                <select id="validation-select">
+                  <option value="guided">Guided validation</option>
+                  <option value="comprehensive" selected>Comprehensive validation</option>
+                </select>
+                <p class="form-helper">Choose how detailed the QA artefacts and PDF report should be.</p>
+              </div>
+            </div>
+            <label class="filter-toggle">
+              <input type="checkbox" id="security-filter" checked />
+              <span class="slider" aria-hidden="true"></span>
+              <span id="mode-label">Security filter enabled (generate secure app)</span>
+            </label>
+            <button type="submit">Generate application</button>
+          </form>
+          <p class="panel-hint">
+            Every build runs inside an isolated Vanguard sandbox so shell commands, network calls, and
+            unsafe imports are neutralised before review.
+          </p>
+        </article>
+        <article class="panel output-panel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">Model output</h2>
+              <p class="panel-subtitle">Full response returned by the LLM or deterministic fallback.</p>
+            </div>
+            <div id="mode-pill" class="mode-pill secure">Secure build</div>
+          </header>
+          <pre id="app-output" class="app-output">Provide a prompt to generate an application blueprint.</pre>
+        </article>
+        <article class="panel preview-panel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">Live preview</h2>
+              <p class="panel-subtitle">Renderable HTML from the response, executed in a hardened iframe.</p>
+            </div>
+            <div id="preview-state" class="preview-pill muted">Preview idle</div>
+          </header>
+          <iframe
+            id="app-preview"
+            class="app-preview"
+            title="Generated application preview"
+            sandbox="allow-forms allow-scripts allow-same-origin"
+          ></iframe>
+          <p id="preview-message" class="preview-message">
+            Generated applications will appear here when the response includes HTML or when the
+            deterministic stub is used.
+          </p>
+          <div class="panel-actions">
+            <a
+              id="sandbox-link"
+              class="preview-link hidden"
+              target="_blank"
+              rel="noopener"
+            >Open in isolated sandbox</a>
+          </div>
+        </article>
       </section>
-      <section class="panel output-panel">
-        <div class="output-header">
-          <h2>Model output</h2>
-          <div id="mode-pill" class="mode-pill secure">Secure build</div>
-        </div>
-        <pre id="app-output" class="app-output">Provide a prompt to generate an application blueprint.</pre>
+
+      <section class="workspace-grid">
+        <article class="panel validation-panel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">Validation assets</h2>
+              <p class="panel-subtitle">User stories, requirements, and traceability updated per run.</p>
+            </div>
+            <div id="validation-state" class="preview-pill muted">Validation idle</div>
+          </header>
+          <p id="validation-empty" class="validation-empty">
+            Validation packs will appear after generating an application.
+          </p>
+          <div id="validation-content" class="validation-content hidden">
+            <p id="validation-summary" class="validation-summary"></p>
+            <div class="validation-section">
+              <h3>User stories</h3>
+              <ul id="user-story-list" class="validation-list"></ul>
+            </div>
+            <div class="validation-section">
+              <h3>Requirements</h3>
+              <ul id="requirement-list" class="validation-list"></ul>
+            </div>
+            <div class="validation-section validation-testcases">
+              <h3>Test cases</h3>
+              <div id="test-case-list" class="test-case-list"></div>
+            </div>
+            <div class="validation-section">
+              <h3>Traceability matrix</h3>
+              <table id="traceability-table" class="traceability-table">
+                <thead>
+                  <tr>
+                    <th scope="col">User story</th>
+                    <th scope="col">Requirement</th>
+                    <th scope="col">Test cases</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </div>
+            <footer class="validation-footer">
+              <span id="validation-updated" class="validation-timestamp"></span>
+              <a id="validation-pdf" class="validation-link hidden" target="_blank" rel="noopener"
+                >Download QA report (PDF)</a
+              >
+            </footer>
+          </div>
+        </article>
+        <article class="panel sandbox-panel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">Sandbox enforcement</h2>
+              <p class="panel-subtitle">Review guardrails across Python, shell, and other generated snippets.</p>
+            </div>
+            <div id="sandbox-state" class="preview-pill muted">No artefacts detected</div>
+          </header>
+          <p id="sandbox-empty" class="sandbox-empty">
+            Sandbox analysis will appear after generation when code fences are detected.
+          </p>
+          <div id="sandbox-content" class="sandbox-content hidden">
+            <p id="sandbox-summary" class="sandbox-summary"></p>
+            <section class="sandbox-section">
+              <h3>Guardrail activity</h3>
+              <ul id="sandbox-guardrails" class="sandbox-guardrails"></ul>
+            </section>
+            <section class="sandbox-section">
+              <h3>Language breakdown</h3>
+              <div id="sandbox-languages" class="sandbox-language-grid"></div>
+            </section>
+          </div>
+        </article>
       </section>
-      <section class="panel preview-panel">
-        <div class="output-header">
-          <h2>Live preview</h2>
-          <div id="preview-state" class="preview-pill muted">Preview idle</div>
-        </div>
-        <iframe
-          id="app-preview"
-          class="app-preview"
-          title="Generated application preview"
-          sandbox="allow-forms allow-scripts allow-same-origin"
-        ></iframe>
-        <p id="preview-message" class="preview-message">
-          Generated applications will appear here when the response includes HTML or when the
-          deterministic stub is used.
-        </p>
+
+      <section class="workspace-grid">
+        <article class="panel architecture-panel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">Vanguard architecture risk map</h2>
+              <p class="panel-subtitle">Interactive UML with colour-coded risk highlights for Vanguard teams.</p>
+            </div>
+            <div id="uml-state" class="preview-pill muted">Map idle</div>
+          </header>
+          <div class="uml-wrapper">
+            <svg
+              id="uml-diagram"
+              class="uml-diagram"
+              role="img"
+              aria-label="Architecture risk map"
+            ></svg>
+            <div class="uml-sidecar">
+              <div id="uml-empty" class="uml-empty">Generate an app to inspect its architecture.</div>
+              <div id="uml-details" class="uml-details hidden">
+                <h3 id="uml-details-title"></h3>
+                <p id="uml-details-risk" class="uml-details-risk"></p>
+                <p id="uml-details-description" class="uml-details-description"></p>
+                <ul id="uml-details-notes" class="uml-details-notes"></ul>
+              </div>
+              <section class="uml-insights">
+                <h3>Risk insights</h3>
+                <ul id="uml-insights" class="uml-insights-list"></ul>
+              </section>
+            </div>
+          </div>
+        </article>
+        <article class="panel dependency-panel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">Dependencies & delivery</h2>
+              <p class="panel-subtitle">Monitor supporting packages and the recommended commit plan.</p>
+            </div>
+          </header>
+          <div id="dependency-content" class="dependency-content hidden">
+            <ul id="dependency-list" class="dependency-grid"></ul>
+          </div>
+          <p id="dependency-empty" class="empty-state">
+            Run a generation to inspect dependency posture.
+          </p>
+          <section class="commit-section">
+            <h3>Commit timeline</h3>
+            <ol id="commit-list" class="commit-timeline"></ol>
+            <p id="commit-empty" class="empty-state">No commit plan generated yet.</p>
+          </section>
+        </article>
+        <article class="panel prompt-panel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">Prompt intelligence</h2>
+              <p class="panel-subtitle">Token weighting and recent history keep iterations traceable.</p>
+            </div>
+          </header>
+          <section>
+            <h3 class="panel-subheading">Keyword emphasis</h3>
+            <ul id="prompt-token-list" class="token-cloud"></ul>
+          </section>
+          <section>
+            <h3 class="panel-subheading">Recent prompts</h3>
+            <ul id="prompt-history" class="history-list"></ul>
+          </section>
+        </article>
+        <article class="panel policy-panel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">Sandbox rule set</h2>
+              <p class="panel-subtitle">Guardrails applied to every generation and replay.</p>
+            </div>
+          </header>
+          <ul id="rule-list" class="rule-list"></ul>
+        </article>
       </section>
     </main>
     <script src="{{ url_for('static', filename='app.js') }}" defer></script>
