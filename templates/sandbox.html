@@ -206,8 +206,7 @@
           sandbox="allow-scripts allow-forms"
           referrerpolicy="no-referrer"
           allow="accelerometer 'none'; ambient-light-sensor 'none'; autoplay 'none'; battery 'none'; camera 'none'; display-capture 'none'; document-domain 'none'; encrypted-media 'none'; fullscreen 'none'; geolocation 'none'; gyroscope 'none'; magnetometer 'none'; microphone 'none'; midi 'none'; payment 'none'; picture-in-picture 'none'; sync-xhr 'none'; usb 'none'; xr-spatial-tracking 'none'"
-          srcdoc="{{ iframe_srcdoc }}"
-          data-srcdoc="{{ iframe_srcdoc }}"
+          srcdoc="{{ iframe_srcdoc | replace('"', '&quot;') | safe }}"
         ></iframe>
       </section>
       <aside class="sandbox-logs" id="sandbox-logs">
@@ -222,6 +221,7 @@
         </details>
       </aside>
     </main>
+    <script type="application/json" id="sandbox-srcdoc">{{ encoded_preview }}</script>
     <script>
       (function () {
         const frame = document.getElementById('sandbox-frame');
@@ -229,7 +229,10 @@
         const status = document.getElementById('sandbox-status');
         const reloadButton = document.getElementById('reload-sandbox');
         const layout = document.getElementById('sandbox-layout');
-        let start = performance.now();
+        const srcdocStore = document.getElementById('sandbox-srcdoc');
+        const encodedSrcdoc = srcdocStore ? srcdocStore.textContent : '';
+        let sandboxMarkup = '';
+        let start = 0;
 
         function appendLog(level, message) {
           const entry = document.createElement('li');
@@ -243,6 +246,30 @@
           status.textContent = text;
         }
 
+        function loadSandbox() {
+          if (!sandboxMarkup) {
+            return;
+          }
+          start = performance.now();
+          frame.srcdoc = sandboxMarkup;
+        }
+
+        if (encodedSrcdoc) {
+          try {
+            sandboxMarkup = JSON.parse(encodedSrcdoc);
+          } catch (error) {
+            setStatus('Failed to parse sandbox markup.');
+            appendLog('error', 'Failed to parse sandbox markup.');
+          }
+        } else {
+          setStatus('Sandbox markup missing.');
+          appendLog('error', 'Sandbox markup missing.');
+        }
+
+        if (sandboxMarkup) {
+          loadSandbox();
+        }
+
         frame.addEventListener('load', () => {
           const duration = Math.round(performance.now() - start);
           setStatus(`Sandbox ready in ${duration} ms.`);
@@ -250,8 +277,7 @@
         });
 
         reloadButton.addEventListener('click', () => {
-          const srcdoc = frame.getAttribute('data-srcdoc');
-          if (!srcdoc) {
+          if (!sandboxMarkup) {
             return;
           }
           setStatus('Reloading sandbox…');

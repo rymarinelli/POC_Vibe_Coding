@@ -23,7 +23,16 @@ from collections import OrderedDict
 import threading
 
 
-from flask import Flask, Response, abort, jsonify, render_template, request, url_for
+from flask import (
+    Flask,
+    Markup,
+    Response,
+    abort,
+    jsonify,
+    render_template,
+    request,
+    url_for,
+)
 
 app = Flask(__name__)
 logger = logging.getLogger(__name__)
@@ -1916,12 +1925,14 @@ def serve_preview(preview_id: str):
         abort(404)
 
     instrumented_preview = _instrument_preview_html(html_preview, preview_id)
-    iframe_srcdoc = html.escape(instrumented_preview, quote=True)
+    iframe_srcdoc = Markup(instrumented_preview)
+    encoded_preview = Markup(json.dumps(instrumented_preview))
 
     document = render_template(
         "sandbox.html",
         preview_id=preview_id,
         iframe_srcdoc=iframe_srcdoc,
+        encoded_preview=encoded_preview,
         original_preview=html_preview,
     )
 
