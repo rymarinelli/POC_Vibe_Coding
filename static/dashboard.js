@@ -26,9 +26,11 @@ function formatNumber(value) {
 }
 
 function renderEvents(events = []) {
-  eventListEl.innerHTML = "";
+  eventListEl.textContent = "";
   if (!events.length) {
-    eventListEl.innerHTML = "<p>No events recorded.</p>";
+    const emptyMessage = document.createElement("p");
+    emptyMessage.textContent = "No events recorded.";
+    eventListEl.appendChild(emptyMessage);
     return;
   }
 
@@ -57,7 +59,7 @@ function renderEvents(events = []) {
 }
 
 function renderInsights(insights = []) {
-  insightListEl.innerHTML = "";
+  insightListEl.textContent = "";
   if (!insights.length) {
     const empty = document.createElement("li");
     empty.textContent = "No insights available.";
@@ -117,8 +119,11 @@ async function loadMetrics() {
     renderInsights(data.insights || []);
   } catch (error) {
     updatedEl.textContent = `Failed to load metrics: ${error.message}`;
-    eventListEl.innerHTML = "<p>Unable to fetch events.</p>";
-    insightListEl.innerHTML = "";
+    eventListEl.textContent = "";
+    const errorMessage = document.createElement("p");
+    errorMessage.textContent = "Unable to fetch events.";
+    eventListEl.appendChild(errorMessage);
+    insightListEl.textContent = "";
   }
 }
 

@@ -255,7 +255,7 @@
             return;
           }
           setStatus('Reloading sandbox…');
-          logs.innerHTML = '';
+          logs.textContent = '';
           start = performance.now();
           frame.srcdoc = srcdoc;
         });
