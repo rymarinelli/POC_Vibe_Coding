@@ -610,7 +610,14 @@ function updatePreview(previewHtml, source, message, previewUrl) {
       source === "local_stub"
         ? "Showing deterministic fallback stub preview in the sandbox."
         : "Preview extracted from model response and rendered in the sandbox.";
-    previewMessage.innerHTML = `${baseMessage} <a href="${previewUrl}" target="_blank" rel="noopener noreferrer">Open sandbox</a>.`;
+    previewMessage.textContent = `${baseMessage} `;
+    const link = document.createElement("a");
+    link.href = previewUrl;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = "Open sandbox";
+    previewMessage.appendChild(link);
+    previewMessage.append(".");
     setPreviewState(
       source === "local_stub" ? "Stub sandbox" : "Model sandbox",
       source === "local_stub" ? "warning" : "success"

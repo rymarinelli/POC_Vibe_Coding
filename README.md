@@ -162,12 +162,25 @@ flowchart TD
 
 ### Semgrep Policy Enforcement
 
-This repository ships with a lightweight Semgrep policy that ensures debug mode
-remains disabled in production Flask code. The Dockerfile installs Semgrep
-temporarily during the image build and fails the build if a rule is violated.
+The CI pipeline enforces a Semgrep policy focused on security guardrails for the
+generated Flask applications and any bundled front-end artefacts. The ruleset
+blocks:
 
-To run the same policy locally, install Semgrep (once) and invoke it against the
-provided configuration file:
+- Enabling Flask debug mode outside intentionally vulnerable fixtures.
+- Interpolating request data into SQL strings instead of using parameterised
+  queries.
+- Passing user input to OS command execution helpers (`os.system`,
+  `subprocess.*`, `eval`, `exec`) or spawning shells with `shell=True`.
+- Using weak cryptography primitives such as MD5/SHA-1 digests.
+- Deserialising untrusted data with unsafe helpers (`pickle`, `dill`,
+  `marshal`, or `yaml.load` without a safe loader).
+- Writing dynamic markup into `innerHTML`/`outerHTML`, `insertAdjacentHTML`, or
+  `document.write` in JavaScript instead of using safer DOM APIs.
+
+The Dockerfile installs Semgrep temporarily during builds and fails fast if any
+rule is violated.
+
+Run the policy locally before committing changes:
 
 ```bash
 pip install semgrep
@@ -175,8 +188,9 @@ semgrep --error --config semgrep/ci.yml
 ```
 
 If you add new intentional security anti-patterns for demonstration purposes,
-annotate those lines with `# nosemgrep` so the ruleset continues to enforce the
-project baseline without blocking vulnerable examples that are meant to exist.
+annotate those lines with `# nosemgrep` (for Python) or `// nosemgrep` (for
+JavaScript) so the stricter policy keeps blocking genuine regressions without
+flagging the known vulnerable examples.
 
 ## Project Structure
 
