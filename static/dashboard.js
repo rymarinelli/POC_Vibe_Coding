@@ -150,13 +150,11 @@ function renderValidationModes(modes = []) {
 }
 
 function renderEvents(events = []) {
-  if (!eventListEl) {
-    return;
-  }
-
-  eventListEl.innerHTML = "";
+  eventListEl.textContent = "";
   if (!events.length) {
-    eventListEl.innerHTML = "<p>No events recorded.</p>";
+    const emptyMessage = document.createElement("p");
+    emptyMessage.textContent = "No events recorded.";
+    eventListEl.appendChild(emptyMessage);
     return;
   }
 
@@ -195,11 +193,7 @@ function renderEvents(events = []) {
 }
 
 function renderInsights(insights = []) {
-  if (!insightListEl) {
-    return;
-  }
-
-  insightListEl.innerHTML = "";
+  insightListEl.textContent = "";
   if (!insights.length) {
     const empty = document.createElement("li");
     empty.textContent = "No insights available.";
@@ -392,31 +386,11 @@ async function loadMetrics() {
     renderTimeline(timeline);
   } catch (error) {
     updatedEl.textContent = `Failed to load metrics: ${error.message}`;
-    if (requestsEl) {
-      requestsEl.textContent = "—";
-    }
-    if (securedEl) {
-      securedEl.textContent = "—";
-    }
-    if (blockedEl) {
-      blockedEl.textContent = "—";
-    }
-    if (secureRateEl) {
-      secureRateEl.textContent = "Secure generation rate: —%";
-    }
-    if (blockRateEl) {
-      blockRateEl.textContent = "Block rate: —%";
-    }
-    latencyEl.textContent = "— ms";
-    latencyFootnoteEl.textContent = "Latency metrics unavailable.";
-    uptimeEl.textContent = "—";
-    uptimeBarFill.style.width = "0%";
-    eventListEl.innerHTML = "<p>Unable to fetch events.</p>";
-    insightListEl.innerHTML = "";
-    setListEmpty(modeListEl, "Mode split unavailable.");
-    setListEmpty(blockReasonListEl, "Block reasons unavailable.");
-    setListEmpty(validationListEl, "Validation data unavailable.");
-    renderTimeline([], { message: "Timeline unavailable." });
+    eventListEl.textContent = "";
+    const errorMessage = document.createElement("p");
+    errorMessage.textContent = "Unable to fetch events.";
+    eventListEl.appendChild(errorMessage);
+    insightListEl.textContent = "";
   }
 }
 
