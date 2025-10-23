@@ -1647,13 +1647,39 @@ generatorForm.addEventListener("submit", async (event) => {
       body: JSON.stringify({ prompt, secure, validation_mode: validationMode }),
     });
 
-    const payload = await response.json();
+    const contentType = response.headers.get("Content-Type") || "";
+    let payload = null;
+    let rawBody = null;
 
-    if (!response.ok) {
-      throw new Error(payload.error || "Unable to generate application");
+    if (contentType.includes("application/json")) {
+      try {
+        payload = await response.json();
+      } catch (parseError) {
+        if (!response.ok) {
+          throw new Error("Unable to parse error response from server.");
+        }
+        throw parseError;
+      }
+    } else {
+      rawBody = await response.text();
     }
 
-    let message = payload.result;
+    if (!response.ok) {
+      const errorMessage =
+        (payload && payload.error) ||
+        (rawBody && rawBody.trim()) ||
+        `Unable to generate application (HTTP ${response.status})`;
+      throw new Error(errorMessage);
+    }
+
+    if (!payload || typeof payload !== "object") {
+      throw new Error("Unexpected response from server while generating application.");
+    }
+
+    let message = typeof payload.result === "string" ? payload.result : "";
+    if (!message) {
+      message = "Generation succeeded but returned no textual output.";
+    }
     if (payload.source === "local_model") {
       message += "\n\n(Response generated with the locally loaded Hugging Face model.)";
     } else if (payload.source === "local_stub") {
