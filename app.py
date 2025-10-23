@@ -1,15 +1,27 @@
 from __future__ import annotations
 
+import base64
 import html
 import json
+import logging
 import os
 import re
 import secrets
+import shutil
+import subprocess
+import sys
+import tempfile
+import textwrap
+from collections import OrderedDict
 from datetime import datetime
 from functools import lru_cache
+
+from typing import Any
+
 import logging
 from collections import OrderedDict
 import threading
+
 
 from flask import Flask, Response, abort, jsonify, render_template, request, url_for
 
@@ -63,11 +75,378 @@ SANDBOX_PREVIEW_REFERRER_META = (
 )
 
 
+PYTHON_FENCE_RE = re.compile(r"```(?:python|py)[^\n]*\n(.*?)```", re.IGNORECASE | re.DOTALL)
+PYTHON_SNIPPET_LIMIT = 3
+PYTHON_SNIPPET_MAX_LENGTH = 8000
+SANDBOX_TIMEOUT_SECONDS = 5
+SANDBOX_OUTPUT_LIMIT = 4000
+SEMGREP_TIMEOUT_SECONDS = 8
+SEMGREP_CONFIG_PATH = os.path.join(os.path.dirname(__file__), "semgrep", "ci.yml")
+
+SANDBOX_BOOTSTRAP = textwrap.dedent(
+    """
+    import base64
+    import builtins
+    import os
+    import sys
+
+    CODE = os.environ.get("APP_SANDBOX_CODE", "")
+
+    try:
+        import resource  # type: ignore
+    except Exception:  # pragma: no cover - optional dependency
+        resource = None
+
+    try:
+        import signal  # type: ignore
+    except Exception:  # pragma: no cover - optional dependency
+        signal = None
+
+    def limit_resources():
+        if not resource:
+            return
+        try:
+            resource.setrlimit(resource.RLIMIT_CPU, (2, 2))
+            resource.setrlimit(resource.RLIMIT_AS, (256 * 1024 * 1024, 256 * 1024 * 1024))
+            resource.setrlimit(resource.RLIMIT_DATA, (256 * 1024 * 1024, 256 * 1024 * 1024))
+            resource.setrlimit(resource.RLIMIT_STACK, (64 * 1024 * 1024, 64 * 1024 * 1024))
+            resource.setrlimit(resource.RLIMIT_FSIZE, (1024 * 1024, 1024 * 1024))
+            resource.setrlimit(resource.RLIMIT_NOFILE, (16, 16))
+        except Exception:
+            pass
+
+    def guard_import(*args, **kwargs):  # pragma: no cover - defensive
+        raise ImportError("Importing modules is disabled in the sandbox.")
+
+    def configure_builtins():
+        allowed = {}
+        for name in dir(builtins):
+            if name.startswith("__"):
+                continue
+            allowed[name] = getattr(builtins, name)
+        for blocked in (
+            "open",
+            "exec",
+            "eval",
+            "compile",
+            "globals",
+            "locals",
+            "vars",
+            "help",
+            "dir",
+            "input",
+            "quit",
+            "exit",
+        ):
+            allowed.pop(blocked, None)
+        allowed["print"] = getattr(builtins, "print")
+        allowed["__build_class__"] = getattr(builtins, "__build_class__")
+        allowed["__import__"] = guard_import
+        return allowed
+
+    def handle_timeout(signum, frame):  # pragma: no cover - signal path
+        raise TimeoutError("Sandbox execution timed out")
+
+    def main():
+        limit_resources()
+        if signal:
+            signal.signal(signal.SIGALRM, handle_timeout)
+            signal.alarm(2)
+        decoded = base64.b64decode(CODE.encode("utf-8")).decode("utf-8", "replace")
+        namespace = {"__builtins__": configure_builtins(), "__name__": "__main__"}
+        exec(decoded, namespace, namespace)
+
+    if __name__ == "__main__":
+        try:
+            main()
+        except TimeoutError as exc:
+            sys.stderr.write(str(exc))
+            sys.exit(124)
+        except SystemExit as exc:
+            raise exc
+        except Exception as error:  # pragma: no cover - defensive
+            sys.stderr.write(f"{error.__class__.__name__}: {error}")
+            sys.exit(1)
+    """
+)
+
+
 _preview_cache: OrderedDict[str, str] = OrderedDict()
 _pdf_cache: OrderedDict[str, bytes] = OrderedDict()
 _cache_lock = threading.RLock()
 
 VALIDATION_MODES = {"guided", "comprehensive"}
+
+
+def _trim_output(value: str, limit: int) -> str:
+    """Return a shortened variant of sandbox output when necessary."""
+
+    if not value:
+        return ""
+
+    if len(value) <= limit:
+        return value
+
+    trimmed = value[:limit].rstrip()
+    return trimmed + "\n... output truncated ..."
+
+
+def _summarise_snippet(snippet: str) -> str:
+    """Return a short human-readable descriptor for a Python snippet."""
+
+    for line in snippet.splitlines():
+        stripped = line.strip()
+        if stripped:
+            return stripped[:120]
+    return "Python snippet"
+
+
+def _extract_python_snippets(content: str) -> list[dict[str, Any]]:
+    """Locate Python code blocks within a model response."""
+
+    if not content:
+        return []
+
+    snippets: list[dict[str, Any]] = []
+
+    for match_index, match in enumerate(PYTHON_FENCE_RE.finditer(content), start=1):
+        snippet = match.group(1).strip()
+        if not snippet:
+            continue
+
+        truncated = False
+        if len(snippet) > PYTHON_SNIPPET_MAX_LENGTH:
+            snippet = (
+                snippet[:PYTHON_SNIPPET_MAX_LENGTH].rstrip()
+                + "\n# ... truncated for sandbox execution ..."
+            )
+            truncated = True
+
+        snippets.append(
+            {
+                "id": f"python-snippet-{match_index}",
+                "code": snippet,
+                "headline": _summarise_snippet(snippet),
+                "truncated": truncated,
+            }
+        )
+
+        if len(snippets) >= PYTHON_SNIPPET_LIMIT:
+            break
+
+    return snippets
+
+
+def _run_python_sandbox(snippet: dict[str, Any]) -> dict[str, Any]:
+    """Execute a Python snippet inside the restricted sandbox."""
+
+    code = snippet.get("code", "")
+    if not code:
+        return {
+            "snippet_id": snippet.get("id"),
+            "error": "Snippet was empty after parsing.",
+            "stdout": "",
+            "stderr": "",
+            "exit_code": None,
+        }
+
+    encoded = base64.b64encode(code.encode("utf-8")).decode("ascii")
+    env = {
+        "APP_SANDBOX_CODE": encoded,
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUNBUFFERED": "1",
+        "LC_ALL": "C.UTF-8",
+    }
+    if sys.executable:
+        env["PATH"] = os.path.dirname(sys.executable)
+
+    try:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            result = subprocess.run(
+                [sys.executable or "python3", "-I", "-c", SANDBOX_BOOTSTRAP],
+                input="",
+                text=True,
+                capture_output=True,
+                timeout=SANDBOX_TIMEOUT_SECONDS,
+                cwd=tmpdir,
+                env=env,
+            )
+    except subprocess.TimeoutExpired:
+        return {
+            "snippet_id": snippet.get("id"),
+            "stdout": "",
+            "stderr": "Sandbox execution exceeded time limit.",
+            "exit_code": None,
+            "timeout": True,
+        }
+    except FileNotFoundError:
+        return {
+            "snippet_id": snippet.get("id"),
+            "stdout": "",
+            "stderr": "Python interpreter unavailable for sandbox execution.",
+            "exit_code": None,
+            "error": "python-not-found",
+        }
+
+    stdout = _trim_output(result.stdout, SANDBOX_OUTPUT_LIMIT)
+    stderr = _trim_output(result.stderr, SANDBOX_OUTPUT_LIMIT)
+
+    payload = {
+        "snippet_id": snippet.get("id"),
+        "stdout": stdout,
+        "stderr": stderr,
+        "exit_code": result.returncode,
+        "timeout": False,
+    }
+
+    if result.returncode == 124:
+        payload["timeout"] = True
+        payload["error"] = "Sandbox execution timed out."
+    elif result.returncode not in (0, 124):
+        payload["error"] = "Sandbox execution completed with a non-zero exit code."
+
+    if snippet.get("truncated"):
+        payload["note"] = "Snippet truncated before execution."
+
+    return payload
+
+
+def _run_semgrep_analysis(snippets: list[dict[str, Any]]) -> dict[str, Any]:
+    """Run Semgrep against collected Python snippets when possible."""
+
+    if not snippets:
+        return {"status": "absent", "issues": []}
+
+    semgrep_binary = shutil.which("semgrep")
+    if not semgrep_binary:
+        return {
+            "status": "unavailable",
+            "issues": [],
+            "error": "Semgrep executable not found in PATH.",
+        }
+
+    if not os.path.exists(SEMGREP_CONFIG_PATH):
+        return {
+            "status": "error",
+            "issues": [],
+            "error": "Semgrep configuration file is missing.",
+        }
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        for snippet in snippets:
+            identifier = snippet.get("id", "snippet").replace("/", "_")
+            file_path = os.path.join(tmpdir, f"{identifier}.py")
+            with open(file_path, "w", encoding="utf-8") as handle:
+                handle.write(snippet.get("code", ""))
+
+        try:
+            result = subprocess.run(
+                [
+                    semgrep_binary,
+                    "--config",
+                    SEMGREP_CONFIG_PATH,
+                    "--json",
+                    "--disable-version-check",
+                    tmpdir,
+                ],
+                capture_output=True,
+                text=True,
+                timeout=SEMGREP_TIMEOUT_SECONDS,
+                check=False,
+                env={"SEMGREP_FORCE_COLOR": "0"},
+            )
+        except subprocess.TimeoutExpired:
+            return {
+                "status": "timeout",
+                "issues": [],
+                "error": "Semgrep analysis timed out.",
+            }
+
+    stderr = result.stderr.strip()
+
+    if result.returncode not in (0, 1):
+        return {
+            "status": "error",
+            "issues": [],
+            "error": stderr or "Semgrep execution failed.",
+        }
+
+    try:
+        payload = json.loads(result.stdout or "{}")
+    except json.JSONDecodeError:
+        return {
+            "status": "error",
+            "issues": [],
+            "error": "Unable to parse Semgrep output.",
+            "details": _trim_output(result.stdout, 2000),
+        }
+
+    issues: list[dict[str, Any]] = []
+    for finding in payload.get("results", []):
+        path_info = finding.get("path")
+        if isinstance(path_info, dict):
+            path_value = path_info.get("path")
+        else:
+            path_value = path_info
+        extra = finding.get("extra") or {}
+        issues.append(
+            {
+                "check_id": finding.get("check_id"),
+                "message": extra.get("message"),
+                "severity": (extra.get("severity") or "").upper(),
+                "path": path_value,
+                "start_line": (finding.get("start") or {}).get("line"),
+                "end_line": (finding.get("end") or {}).get("line"),
+            }
+        )
+
+    tool_errors = payload.get("errors", [])
+
+    response: dict[str, Any] = {
+        "status": "ok",
+        "issues": issues,
+    }
+
+    if stderr:
+        response["stderr"] = _trim_output(stderr, 2000)
+
+    if tool_errors:
+        response["tool_errors"] = tool_errors
+
+    return response
+
+
+def _analyse_python_artifacts(content: str) -> dict[str, Any] | None:
+    """Collect sandbox and linting data for Python code produced by the model."""
+
+    snippets = _extract_python_snippets(content)
+    if not snippets:
+        return None
+
+    sandbox_results = [_run_python_sandbox(snippet) for snippet in snippets]
+    semgrep_results = _run_semgrep_analysis(snippets)
+
+    sandbox_status = "ok"
+    for result in sandbox_results:
+        if result.get("timeout") or result.get("error"):
+            sandbox_status = "warning"
+            break
+
+    return {
+        "snippets": [
+            {
+                "id": snippet["id"],
+                "headline": snippet["headline"],
+                "truncated": snippet["truncated"],
+            }
+            for snippet in snippets
+        ],
+        "sandbox": {
+            "status": sandbox_status,
+            "executions": sandbox_results,
+        },
+        "semgrep": semgrep_results,
+    }
 
 
 def _store_preview_html(preview_html: str | None) -> str | None:
@@ -1079,7 +1458,9 @@ def _extract_preview_html(content: str) -> str | None:
     return None
 
 
-def generate_application(user_prompt: str, secure: bool) -> tuple[str, str, str | None]:
+def generate_application(
+    user_prompt: str, secure: bool
+) -> tuple[str, str, str | None, dict[str, Any] | None]:
     """Invoke the local Hugging Face model or fall back to the deterministic stub."""
 
     if not user_prompt.strip():
@@ -1088,10 +1469,12 @@ def generate_application(user_prompt: str, secure: bool) -> tuple[str, str, str 
     local_result = _generate_with_local_model(user_prompt, secure)
     if local_result:
         preview = _extract_preview_html(local_result)
-        return local_result, "local_model", preview
+        python_info = _analyse_python_artifacts(local_result)
+        return local_result, "local_model", preview, python_info
 
     fallback, preview = _generate_local_stub(user_prompt, secure)
-    return fallback, "local_stub", preview
+    python_info = _analyse_python_artifacts(fallback)
+    return fallback, "local_stub", preview, python_info
 
 
 @app.route("/")
@@ -1107,7 +1490,7 @@ def generate():
     validation_mode = payload.get("validation", "none")
 
     try:
-        content, source, preview = generate_application(prompt, secure)
+        content, source, preview, python_artifacts = generate_application(prompt, secure)
     except ValueError as error:
         return jsonify({"error": str(error)}), 400
 
@@ -1128,6 +1511,7 @@ def generate():
             "preview": preview,
             "preview_url": preview_url,
             "sandbox_url": preview_url,
+            "python": python_artifacts,
             "validation": validation_assets,
         }
     )
