@@ -7,113 +7,173 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
   </head>
   <body>
+    <div class="page-backdrop" aria-hidden="true"></div>
     <nav class="top-nav">
-      <span class="brand">Prompted App Builder</span>
+      <div class="nav-branding">
+        <span class="brand">Prompted App Builder</span>
+        <span class="nav-subtitle">Prototype applications with built-in guardrails</span>
+      </div>
       <a class="nav-link" href="{{ url_for('dashboard') }}">Vibe protection dashboard</a>
     </nav>
-    <main class="layout">
-      <section class="panel">
-        <h1>Prompted App Builder</h1>
-        <p>
-          Provide a specification for the application you want to see. Enable the
-          security filter to request a hardened implementation, or disable it to
-          intentionally surface insecure patterns for educational analysis. The
-          backend uses a Hugging Face model geared toward application generation.
+    <header class="hero">
+      <div class="hero-content">
+        <p class="hero-eyebrow">Professional prompt workspace</p>
+        <h1 class="hero-title">Design resilient experiences with production polish</h1>
+        <p class="hero-copy">
+          Craft prompts, explore generated previews, and review validation artefacts in a single cohesive
+          workspace. The interface adapts to your security posture while visualising architectural risk at a
+          glance.
         </p>
-        <form id="generator-form" class="generator-form">
-          <label class="input-label" for="prompt-input">Application brief</label>
-          <textarea
-            id="prompt-input"
-            placeholder="e.g. Build a Flask todo list with user registration and role-based access."
-            required
-          ></textarea>
-          <label class="input-label" for="validation-select">Validation mode</label>
-          <select id="validation-select">
-            <option value="none">No validation outputs</option>
-            <option value="guided">Guided QA pack</option>
-            <option value="comprehensive">Comprehensive QA pack</option>
-          </select>
-          <p class="form-helper">
-            Selecting a validation mode generates user stories, requirements, automated tests, a
-            traceability matrix, and a downloadable QA PDF for the prompt.
+      </div>
+    </header>
+    <main class="app-shell">
+      <section class="workspace-grid">
+        <section class="panel generator-panel">
+          <h2 class="panel-title">Prompt configuration</h2>
+          <p class="panel-description">
+            Provide a specification for the application you want to see. Enable the security filter to request a
+            hardened implementation, or disable it to intentionally surface insecure patterns for educational
+            analysis. The backend uses a Hugging Face model geared toward application generation.
           </p>
-          <label class="filter-toggle">
-            <input type="checkbox" id="security-filter" checked />
-            <span class="slider" aria-hidden="true"></span>
-            <span id="mode-label">Security filter enabled (generate secure app)</span>
-          </label>
-          <button type="submit">Generate application</button>
-        </form>
-      </section>
-      <section class="panel output-panel">
-        <div class="output-header">
-          <h2>Model output</h2>
-          <div id="mode-pill" class="mode-pill secure">Secure build</div>
-        </div>
-        <pre id="app-output" class="app-output">Provide a prompt to generate an application blueprint.</pre>
-      </section>
-      <section class="panel preview-panel">
-        <div class="output-header">
-          <h2>Live preview</h2>
-          <div id="preview-state" class="preview-pill muted">Preview idle</div>
-        </div>
-        <iframe
-          id="app-preview"
-          class="app-preview"
-          title="Generated application preview"
-          sandbox="allow-forms allow-scripts"
-        ></iframe>
-        <p id="preview-message" class="preview-message">
-          Generated applications render inside the sandbox when the response includes HTML or when the
-          deterministic stub is used.
-        </p>
-      </section>
-      <section class="panel validation-panel">
-        <div class="output-header">
-          <h2>Validation assets</h2>
-          <div id="validation-state" class="preview-pill muted">Validation idle</div>
-        </div>
-        <p id="validation-empty" class="validation-empty">
-          Select a validation mode to produce user stories, requirements, tests, and traceability coverage.
-        </p>
-        <div id="validation-content" class="validation-content hidden">
-          <p id="validation-summary" class="validation-summary"></p>
-          <article class="validation-section">
-            <h3>User stories</h3>
-            <ul id="user-story-list" class="validation-list"></ul>
-          </article>
-          <article class="validation-section">
-            <h3>Requirements</h3>
-            <ul id="requirement-list" class="validation-list"></ul>
-          </article>
-          <article class="validation-section">
-            <h3>Test cases</h3>
-            <div id="test-case-list" class="validation-testcases"></div>
-          </article>
-          <article class="validation-section">
-            <h3>Traceability matrix</h3>
-            <table id="traceability-table" class="traceability-table">
-              <thead>
-                <tr>
-                  <th>User story</th>
-                  <th>Requirement</th>
-                  <th>Test cases</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </article>
-          <div class="validation-footer">
-            <span id="validation-updated" class="validation-timestamp"></span>
-            <a
-              id="validation-pdf"
-              class="validation-link hidden"
-              href="#"
-              target="_blank"
-              rel="noopener noreferrer"
-            ></a>
+          <form id="generator-form" class="generator-form">
+            <label class="input-label" for="prompt-input">Application brief</label>
+            <textarea
+              id="prompt-input"
+              placeholder="e.g. Build a Flask todo list with user registration and role-based access."
+              required
+            ></textarea>
+            <div class="input-group">
+              <div class="input-stack">
+                <label class="input-label" for="validation-select">Validation mode</label>
+                <select id="validation-select">
+                  <option value="none">No validation outputs</option>
+                  <option value="guided">Guided QA pack</option>
+                  <option value="comprehensive">Comprehensive QA pack</option>
+                </select>
+              </div>
+              <label class="filter-toggle">
+                <input type="checkbox" id="security-filter" checked />
+                <span class="slider" aria-hidden="true"></span>
+                <span id="mode-label">Security filter enabled (generate secure app)</span>
+              </label>
+            </div>
+            <p class="form-helper">
+              Selecting a validation mode generates user stories, requirements, automated tests, a traceability
+              matrix, and a downloadable QA PDF for the prompt.
+            </p>
+            <button type="submit">Generate application</button>
+          </form>
+        </section>
+        <section class="panel output-panel">
+          <div class="output-header">
+            <div>
+              <h2>Model output</h2>
+              <p class="output-subtitle">Track the generated specification and code responses in real time.</p>
+            </div>
+            <div id="mode-pill" class="mode-pill secure">Secure build</div>
           </div>
-        </div>
+          <pre id="app-output" class="app-output">Provide a prompt to generate an application blueprint.</pre>
+        </section>
+        <section class="panel preview-panel">
+          <div class="output-header">
+            <div>
+              <h2>Live preview</h2>
+              <p class="output-subtitle">Rendered safely within an isolated sandbox.</p>
+            </div>
+            <div id="preview-state" class="preview-pill muted">Preview idle</div>
+          </div>
+          <iframe
+            id="app-preview"
+            class="app-preview"
+            title="Generated application preview"
+            sandbox="allow-forms allow-scripts"
+          ></iframe>
+          <p id="preview-message" class="preview-message">
+            Generated applications render inside the sandbox when the response includes HTML or when the
+            deterministic stub is used.
+          </p>
+        </section>
+        <section class="panel mapping-panel">
+          <div class="output-header">
+            <div>
+              <h2>Architecture risk map</h2>
+              <p class="output-subtitle">Interactive UML-style view of the generated system.</p>
+            </div>
+            <div id="uml-state" class="preview-pill muted">Map idle</div>
+          </div>
+          <div class="uml-legend" aria-hidden="true">
+            <span class="legend-chip" data-risk="low">Low</span>
+            <span class="legend-chip" data-risk="medium">Medium</span>
+            <span class="legend-chip" data-risk="high">High</span>
+            <span class="legend-chip" data-risk="critical">Critical</span>
+          </div>
+          <div class="uml-wrapper">
+            <svg id="uml-diagram" class="uml-diagram" role="presentation"></svg>
+            <div class="uml-sidecar">
+              <p id="uml-empty" class="uml-empty">Submit a prompt to generate an interactive architecture map.</p>
+              <div id="uml-details" class="uml-details hidden">
+                <h3 id="uml-details-title">Component</h3>
+                <p id="uml-details-risk" class="uml-details-risk"></p>
+                <p id="uml-details-description" class="uml-details-description"></p>
+                <ul id="uml-details-notes" class="uml-details-notes"></ul>
+              </div>
+              <div class="uml-insights">
+                <h3>Risk insights</h3>
+                <ul id="uml-insights" class="uml-insights-list"></ul>
+              </div>
+            </div>
+          </div>
+        </section>
+        <section class="panel validation-panel">
+          <div class="output-header">
+            <div>
+              <h2>Validation assets</h2>
+              <p class="output-subtitle">Structured QA collateral for your generated app.</p>
+            </div>
+            <div id="validation-state" class="preview-pill muted">Validation idle</div>
+          </div>
+          <p id="validation-empty" class="validation-empty">
+            Select a validation mode to produce user stories, requirements, tests, and traceability coverage.
+          </p>
+          <div id="validation-content" class="validation-content hidden">
+            <p id="validation-summary" class="validation-summary"></p>
+            <article class="validation-section">
+              <h3>User stories</h3>
+              <ul id="user-story-list" class="validation-list"></ul>
+            </article>
+            <article class="validation-section">
+              <h3>Requirements</h3>
+              <ul id="requirement-list" class="validation-list"></ul>
+            </article>
+            <article class="validation-section">
+              <h3>Test cases</h3>
+              <div id="test-case-list" class="validation-testcases"></div>
+            </article>
+            <article class="validation-section">
+              <h3>Traceability matrix</h3>
+              <table id="traceability-table" class="traceability-table">
+                <thead>
+                  <tr>
+                    <th>User story</th>
+                    <th>Requirement</th>
+                    <th>Test cases</th>
+                  </tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+            </article>
+            <div class="validation-footer">
+              <span id="validation-updated" class="validation-timestamp"></span>
+              <a
+                id="validation-pdf"
+                class="validation-link hidden"
+                href="#"
+                target="_blank"
+                rel="noopener noreferrer"
+              ></a>
+            </div>
+          </div>
+        </section>
       </section>
     </main>
     <script src="{{ url_for('static', filename='app.js') }}" defer></script>
