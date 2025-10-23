@@ -35,6 +35,30 @@ SANDBOX_CSP = (
     "connect-src 'none'; "
     "object-src 'none'"
 )
+SANDBOX_PREVIEW_CSP = (
+    "default-src 'none'; "
+    "base-uri 'none'; "
+    "form-action 'none'; "
+    "frame-ancestors 'none'; "
+    "connect-src 'none'; "
+    "img-src data: blob:; "
+    "font-src data:; "
+    "media-src data:; "
+    "style-src 'unsafe-inline'; "
+    "script-src 'unsafe-inline'; "
+    "worker-src 'none'; "
+    "child-src 'none'; "
+    "object-src 'none'; "
+    "manifest-src 'none'"
+)
+SANDBOX_PREVIEW_CSP_META = (
+    "<meta http-equiv=\"Content-Security-Policy\" content=\""
+    + SANDBOX_PREVIEW_CSP
+    + "\">"
+)
+SANDBOX_PREVIEW_REFERRER_META = (
+    "<meta http-equiv=\"Referrer-Policy\" content=\"no-referrer\">"
+)
 
 
 _preview_cache: OrderedDict[str, str] = OrderedDict()
@@ -61,11 +85,52 @@ def _resolve_preview_html(preview_id: str) -> str | None:
     return _preview_cache.get(preview_id)
 
 
+def _inject_meta_tag(preview_html: str, meta_tag: str) -> str:
+    """Insert a meta tag into the preview document, creating a head if needed."""
+
+    if not meta_tag:
+        return preview_html
+
+    if meta_tag in preview_html:
+        return preview_html
+
+    head_pattern = re.compile(r"<head[^>]*>", re.IGNORECASE)
+    html_pattern = re.compile(r"<html[^>]*>", re.IGNORECASE)
+
+    head_match = head_pattern.search(preview_html)
+    if head_match:
+        index = head_match.end()
+        return preview_html[:index] + "\n    " + meta_tag + preview_html[index:]
+
+    html_match = html_pattern.search(preview_html)
+    if html_match:
+        index = html_match.end()
+        return (
+            preview_html[:index]
+            + "\n<head>\n    "
+            + meta_tag
+            + "\n</head>"
+            + preview_html[index:]
+        )
+
+    return meta_tag + "\n" + preview_html
+
+
+def _apply_preview_security_meta(preview_html: str) -> str:
+    """Ensure the preview enforces CSP and referrer policies inside the iframe."""
+
+    secured = _inject_meta_tag(preview_html, SANDBOX_PREVIEW_CSP_META)
+    secured = _inject_meta_tag(secured, SANDBOX_PREVIEW_REFERRER_META)
+    return secured
+
+
 def _instrument_preview_html(preview_html: str, preview_id: str) -> str:
     """Append sandbox instrumentation that reports activity to the parent frame."""
 
     if not preview_html:
         return ""
+
+    preview_html = _apply_preview_security_meta(preview_html)
 
     if "data-sandbox-instrumentation" in preview_html:
         return preview_html
@@ -73,6 +138,7 @@ def _instrument_preview_html(preview_html: str, preview_id: str) -> str:
     script = (
         "<script data-sandbox-instrumentation=\"1\">\n"
         "(function () {\n"
+        "  'use strict';\n"
         f"  const previewId = {json.dumps(preview_id)};\n"
         "  function serialise(value) {\n"
         "    if (value === undefined) {\n"
@@ -90,6 +156,23 @@ def _instrument_preview_html(preview_html: str, preview_id: str) -> str:
         "    } catch (error) {\n"
         "      return String(value);\n"
         "    }\n"
+        "  }\n"
+        "  function describeTarget(target) {\n"
+        "    if (!target) {\n"
+        "      return 'unknown target';\n"
+        "    }\n"
+        "    if (typeof target === 'string') {\n"
+        "      return target;\n"
+        "    }\n"
+        "    if (typeof target === 'object' && typeof target.url === 'string') {\n"
+        "      return target.url;\n"
+        "    }\n"
+        "    return serialise(target);\n"
+        "  }\n"
+        "  function networkError(kind, target) {\n"
+        "    const message = `Blocked ${kind} to ${describeTarget(target)}.`;\n"
+        "    emit('warning', message);\n"
+        "    return new Error('Network access disabled in sandbox.');\n"
         "  }\n"
         "  function emit(level, message) {\n"
         "    try {\n"
@@ -118,6 +201,89 @@ def _instrument_preview_html(preview_html: str, preview_id: str) -> str:
         "    originalError(...args);\n"
         "    emit('error', args.map(serialise).join(' '));\n"
         "  };\n"
+        "  if (typeof window.fetch === 'function') {\n"
+        "    window.fetch = (...args) => {\n"
+        "      const error = networkError('fetch', args.length ? args[0] : undefined);\n"
+        "      return Promise.reject(error);\n"
+        "    };\n"
+        "  }\n"
+        "  if (typeof window.XMLHttpRequest !== 'undefined') {\n"
+        "    const OriginalXHR = window.XMLHttpRequest;\n"
+        "    const originalOpen = OriginalXHR.prototype.open;\n"
+        "    OriginalXHR.prototype.open = function (...args) {\n"
+        "      this.__sandboxUrl = args.length > 1 ? args[1] : 'unknown URL';\n"
+        "      return originalOpen.apply(this, args);\n"
+        "    };\n"
+        "    OriginalXHR.prototype.send = function (...args) {\n"
+        "      const error = networkError('XMLHttpRequest', this.__sandboxUrl);\n"
+        "      throw error;\n"
+        "    };\n"
+        "  }\n"
+        "  if (typeof window.WebSocket === 'function') {\n"
+        "    const OriginalWebSocket = window.WebSocket;\n"
+        "    window.WebSocket = function (target, protocols) {\n"
+        "      const error = networkError('WebSocket', target);\n"
+        "      throw error;\n"
+        "    };\n"
+        "    window.WebSocket.prototype = OriginalWebSocket.prototype;\n"
+        "  }\n"
+        "  if (typeof window.EventSource === 'function') {\n"
+        "    window.EventSource = function (target, options) {\n"
+        "      const error = networkError('EventSource', target);\n"
+        "      throw error;\n"
+        "    };\n"
+        "  }\n"
+        "  if (typeof navigator !== 'undefined' && navigator && typeof navigator.sendBeacon === 'function') {\n"
+        "    navigator.sendBeacon = function (target, data) {\n"
+        "      networkError('sendBeacon', target);\n"
+        "      return false;\n"
+        "    };\n"
+        "  }\n"
+        "  if (typeof navigator !== 'undefined' && navigator && navigator.clipboard) {\n"
+        "    navigator.clipboard.writeText = function () {\n"
+        "      emit('warning', 'navigator.clipboard.writeText() is blocked inside the sandbox.');\n"
+        "      return Promise.reject(new Error('Clipboard access disabled in sandbox.'));\n"
+        "    };\n"
+        "    navigator.clipboard.readText = function () {\n"
+        "      emit('warning', 'navigator.clipboard.readText() is blocked inside the sandbox.');\n"
+        "      return Promise.reject(new Error('Clipboard access disabled in sandbox.'));\n"
+        "    };\n"
+        "  }\n"
+        "  if (typeof window.open === 'function') {\n"
+        "    window.open = function (target, name, features) {\n"
+        "      emit('warning', `Blocked window.open to ${describeTarget(target)}.`);\n"
+        "      return null;\n"
+        "    };\n"
+        "  }\n"
+        "  if (typeof window.print === 'function') {\n"
+        "    window.print = () => {\n"
+        "      emit('warning', 'window.print() is disabled inside the sandbox.');\n"
+        "      return undefined;\n"
+        "    };\n"
+        "  }\n"
+        "  try {\n"
+        "    Object.defineProperty(document, 'cookie', {\n"
+        "      configurable: false,\n"
+        "      enumerable: true,\n"
+        "      get() {\n"
+        "        emit('info', 'document.cookie is disabled inside the sandbox.');\n"
+        "        return '';\n"
+        "      },\n"
+        "      set(value) {\n"
+        "        emit('warning', `Blocked attempt to set document.cookie: ${serialise(value)}.`);\n"
+        "        return value;\n"
+        "      },\n"
+        "    });\n"
+        "  } catch (error) {\n"
+        "    emit('warning', 'Unable to lock down document.cookie: ' + error);\n"
+        "  }\n"
+        "  if (typeof document.write === 'function') {\n"
+        "    const originalWrite = document.write.bind(document);\n"
+        "    document.write = (...args) => {\n"
+        "      emit('warning', 'document.write() was invoked inside the sandbox.');\n"
+        "      originalWrite(...args);\n"
+        "    };\n"
+        "  }\n"
         "  window.addEventListener('error', (event) => {\n"
         "    if (!event) {\n"
         "      return;\n"
@@ -589,6 +755,11 @@ def serve_preview(preview_id: str):
     response.headers["Content-Security-Policy"] = SANDBOX_CSP
     response.headers["Referrer-Policy"] = "no-referrer"
     response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Permissions-Policy"] = (
+        "accelerometer=(), ambient-light-sensor=(), autoplay=(), battery=(), camera=(), display-capture=(), "
+        "document-domain=(), encrypted-media=(), fullscreen=(), geolocation=(), gyroscope=(), magnetometer=(), "
+        "microphone=(), midi=(), payment=(), picture-in-picture=(), sync-xhr=(), usb=(), xr-spatial-tracking=()"
+    )
     return response
 
 

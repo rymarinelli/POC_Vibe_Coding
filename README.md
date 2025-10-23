@@ -10,7 +10,7 @@ Inference API.
 
 - Deterministic generation powered by an on-disk Hugging Face model (`microsoft/CodeGPT-small-py` by default).
 - Security filter toggle that asks the model for either a secure or deliberately vulnerable implementation.
-- Modern single-page UI with clear mode indicators, formatted output panel, and a live preview backed by a sandboxed `/preview/<id>` endpoint. The sandbox wraps generated HTML in an isolated environment, instruments console activity, and exposes the results alongside the running app.
+- Modern single-page UI with clear mode indicators, formatted output panel, and a live preview backed by a hardened sandbox (`/preview/<id>`) that isolates generated apps, instruments their runtime behaviour, and surfaces telemetry alongside the builder.
 - Deterministic local-only operation that never makes network calls once the model is cached.
 - Dedicated vibe protection dashboard with guardrail metrics for quick health checks.
 
@@ -80,15 +80,34 @@ instrumented document that runs inside a locked-down
   `console.error` messages back to the parent frame.
 - Captures runtime exceptions and unhandled promise rejections so issues appear
   alongside the preview instead of disappearing silently.
-- Prevents network access, navigation, and cross-frame escapes by enforcing a
-  strict Content Security Policy and omitting sandbox allowances for top-level
-  navigation or same-origin access.
+- Injects an inline Content Security Policy and referrer policy directly into
+  the generated document, ensuring strict origin isolation even though the
+  preview is delivered via `srcdoc`.
+- Blocks outbound networking APIs (`fetch`, `XMLHttpRequest`, `WebSocket`,
+  `EventSource`, and `navigator.sendBeacon`) while logging the attempted
+  destinations, so potentially unsafe previews cannot exfiltrate data or reach
+  the wider internet.
+- Disables cookie writes, clipboard access, and pop-ups, and applies a
+  zero-trust `Permissions-Policy` to the iframe so sensitive browser
+  capabilities remain unavailable to generated code.
 - Offers a reload control so you can re-run the generated experience without
   refreshing the entire builder UI.
 
 The live preview inside the main UI embeds the sandbox document, meaning every
 generated experience is evaluated with these protections whether you view it in
 place or open it in a separate tab.
+
+#### Sandbox architecture diagram
+
+```mermaid
+flowchart TD
+  PromptForm[User prompt & filter] -->|POST /api/generate| Generator[Flask generator]
+  Generator -->|Stores HTML| Cache[Preview cache]
+  Cache -->|preview_id| Renderer[/preview/&lt;id&gt;]
+  Renderer -->|Sandboxed iframe| BuilderUI[Builder UI]
+  Renderer -->|Console &amp; security events| Telemetry[Sandbox telemetry stream]
+  Telemetry --> BuilderUI
+```
 
 ### Running with Docker
 
