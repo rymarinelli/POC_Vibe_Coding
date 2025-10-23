@@ -11,6 +11,7 @@ Inference API.
 - Deterministic generation powered by an on-disk Hugging Face model (`microsoft/CodeGPT-small-py` by default).
 - Security filter toggle that asks the model for either a secure or deliberately vulnerable implementation.
 - Modern single-page UI with clear mode indicators, formatted output panel, and a live preview backed by a hardened sandbox (`/preview/<id>`) that isolates generated apps, instruments their runtime behaviour, and surfaces telemetry alongside the builder.
+- Validation selector that expands each prompt into user stories, requirements, automated test cases, a traceability matrix, and a downloadable QA PDF for assurance reviews.
 - Deterministic local-only operation that never makes network calls once the model is cached.
 - Dedicated vibe protection dashboard with guardrail metrics for quick health checks.
 
@@ -69,6 +70,27 @@ Generated preview documents are cached in-memory so the iframe (and the **Open
 sandbox** link) can retrieve them on demand. By default, the server keeps
 the 16 most recent previews. Adjust this behaviour by setting
 `APP_PREVIEW_CACHE_LIMIT` before launching the app.
+
+### Validation packs and QA reporting
+
+Select a validation mode beneath the prompt field to expand each request into
+structured quality artefacts. The **Validation assets** panel summarises the
+generated user stories, requirements, automated test cases, and the
+traceability matrix that links them together. When a validation mode is
+enabled the API response includes a `validation` object covering:
+
+- `mode`, `summary`, and `generated_at` metadata for the current prompt.
+- `user_stories`, `requirements`, and `test_cases` arrays you can export or
+  feed into external tooling.
+- `traceability`, which records the relationship between user stories,
+  requirements, and test coverage.
+- `pdf_url`, a temporary link to a downloadable QA report for audit purposes.
+
+Validation PDFs are cached in-memory alongside preview documents. Tweak the
+capacity via `APP_PDF_CACHE_LIMIT` (defaults to 8) if you need to retain more
+reports during a session. The download button links to `/validation/pdf/<id>`,
+which streams the corresponding report with a `Content-Disposition`
+attachment header for easy archiving.
 
 ### Sandbox evaluation environment
 
@@ -183,3 +205,6 @@ project baseline without blocking vulnerable examples that are meant to exist.
   fallback was required.
 - A `preview` field accompanies generation responses and is rendered in the UI
   whenever the model (or deterministic stub) yields valid HTML.
+- When a validation mode is active the response also contains a `validation`
+  block with derived user stories, requirements, test cases, traceability
+  links, and a `pdf_url` pointing at the generated QA report.

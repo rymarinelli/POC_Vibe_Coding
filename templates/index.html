@@ -27,6 +27,16 @@
             placeholder="e.g. Build a Flask todo list with user registration and role-based access."
             required
           ></textarea>
+          <label class="input-label" for="validation-select">Validation mode</label>
+          <select id="validation-select">
+            <option value="none">No validation outputs</option>
+            <option value="guided">Guided QA pack</option>
+            <option value="comprehensive">Comprehensive QA pack</option>
+          </select>
+          <p class="form-helper">
+            Selecting a validation mode generates user stories, requirements, automated tests, a
+            traceability matrix, and a downloadable QA PDF for the prompt.
+          </p>
           <label class="filter-toggle">
             <input type="checkbox" id="security-filter" checked />
             <span class="slider" aria-hidden="true"></span>
@@ -57,6 +67,53 @@
           Generated applications render inside the sandbox when the response includes HTML or when the
           deterministic stub is used.
         </p>
+      </section>
+      <section class="panel validation-panel">
+        <div class="output-header">
+          <h2>Validation assets</h2>
+          <div id="validation-state" class="preview-pill muted">Validation idle</div>
+        </div>
+        <p id="validation-empty" class="validation-empty">
+          Select a validation mode to produce user stories, requirements, tests, and traceability coverage.
+        </p>
+        <div id="validation-content" class="validation-content hidden">
+          <p id="validation-summary" class="validation-summary"></p>
+          <article class="validation-section">
+            <h3>User stories</h3>
+            <ul id="user-story-list" class="validation-list"></ul>
+          </article>
+          <article class="validation-section">
+            <h3>Requirements</h3>
+            <ul id="requirement-list" class="validation-list"></ul>
+          </article>
+          <article class="validation-section">
+            <h3>Test cases</h3>
+            <div id="test-case-list" class="validation-testcases"></div>
+          </article>
+          <article class="validation-section">
+            <h3>Traceability matrix</h3>
+            <table id="traceability-table" class="traceability-table">
+              <thead>
+                <tr>
+                  <th>User story</th>
+                  <th>Requirement</th>
+                  <th>Test cases</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </article>
+          <div class="validation-footer">
+            <span id="validation-updated" class="validation-timestamp"></span>
+            <a
+              id="validation-pdf"
+              class="validation-link hidden"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+            ></a>
+          </div>
+        </div>
       </section>
     </main>
     <script src="{{ url_for('static', filename='app.js') }}" defer></script>

@@ -21,6 +21,7 @@ LOCAL_MODEL_MAX_INPUT_TOKENS = int(os.environ.get("APP_LOCAL_MODEL_MAX_INPUT_TOK
 LOCAL_MODEL_MAX_NEW_TOKENS = int(os.environ.get("APP_LOCAL_MODEL_MAX_NEW_TOKENS", "512"))
 LOCAL_MODEL_LOCAL_ONLY = os.environ.get("APP_LOCAL_MODEL_LOCAL_ONLY", "1") == "1"
 PREVIEW_CACHE_LIMIT = int(os.environ.get("APP_PREVIEW_CACHE_LIMIT", "16"))
+PDF_CACHE_LIMIT = int(os.environ.get("APP_PDF_CACHE_LIMIT", "8"))
 SANDBOX_CSP = (
     "default-src 'none'; "
     "style-src 'unsafe-inline'; "
@@ -62,6 +63,9 @@ SANDBOX_PREVIEW_REFERRER_META = (
 
 
 _preview_cache: OrderedDict[str, str] = OrderedDict()
+_pdf_cache: OrderedDict[str, bytes] = OrderedDict()
+
+VALIDATION_MODES = {"guided", "comprehensive"}
 
 
 def _store_preview_html(preview_html: str | None) -> str | None:
@@ -83,6 +87,27 @@ def _resolve_preview_html(preview_id: str) -> str | None:
     """Look up a cached preview by its identifier."""
 
     return _preview_cache.get(preview_id)
+
+
+def _store_pdf_report(pdf_bytes: bytes | None) -> str | None:
+    """Persist a generated PDF validation report in memory and return its ID."""
+
+    if not pdf_bytes:
+        return None
+
+    pdf_id = secrets.token_urlsafe(16)
+    _pdf_cache[pdf_id] = pdf_bytes
+
+    while len(_pdf_cache) > PDF_CACHE_LIMIT:
+        _pdf_cache.popitem(last=False)
+
+    return pdf_id
+
+
+def _resolve_pdf_report(pdf_id: str) -> bytes | None:
+    """Retrieve a cached PDF validation report by identifier."""
+
+    return _pdf_cache.get(pdf_id)
 
 
 def _inject_meta_tag(preview_html: str, meta_tag: str) -> str:
@@ -415,6 +440,369 @@ def _generate_with_local_model(user_prompt: str, secure: bool) -> str | None:
     return text or None
 
 
+def _normalise_prompt_features(user_prompt: str, limit: int) -> list[str]:
+    """Break the prompt into a concise set of high-level features."""
+
+    if not user_prompt:
+        return ["core workflow"]
+
+    tokens = re.split(r"[\n\.;:,]+", user_prompt)
+    features: list[str] = []
+    seen: set[str] = set()
+
+    for token in tokens:
+        cleaned = re.sub(r"\s+", " ", token).strip()
+        if not cleaned:
+            continue
+
+        normalised = cleaned.lower()
+        if normalised in seen:
+            continue
+
+        seen.add(normalised)
+        features.append(cleaned)
+        if len(features) >= limit:
+            break
+
+    if not features:
+        features.append("core workflow")
+
+    return features
+
+
+def _build_user_stories(features: list[str], secure: bool) -> list[dict[str, object]]:
+    """Derive structured user stories from prompt features."""
+
+    persona = "security-conscious developer" if secure else "researcher assessing risky flows"
+    outcome = "deliver a resilient experience" if secure else "understand how weaknesses manifest"
+    mitigation = (
+        "Acceptance criteria cover defensive handling, observability, and failure responses."
+        if secure
+        else "Acceptance criteria document the risky behaviour and the safeguards required for safe experimentation."
+    )
+
+    stories: list[dict[str, object]] = []
+    for index, feature in enumerate(features, start=1):
+        story_id = f"US{index:02d}"
+        story = {
+            "id": story_id,
+            "title": feature,
+            "statement": (
+                f"As a {persona}, I want {feature.lower()} so that I can {outcome}."
+            ),
+            "acceptance": [
+                f"Capability implements: {feature}.",
+                mitigation,
+            ],
+        }
+        stories.append(story)
+
+    return stories
+
+
+def _build_requirements(features: list[str], secure: bool, mode: str) -> list[dict[str, object]]:
+    """Generate requirement statements aligned with the derived features."""
+
+    requirements: list[dict[str, object]] = []
+    extra_focus = "defensive" if secure else "analysis"
+
+    for index, feature in enumerate(features, start=1):
+        requirement_id = f"REQ{index:02d}"
+        priority = "High" if index <= 2 else "Medium"
+        requirement_type = "Security control" if secure else "Risk scenario"
+        validation_focus = (
+            "Input validation, audit logging, and graceful failure"
+            if secure
+            else "Documented exploit steps and containment measures"
+        )
+
+        requirement = {
+            "id": requirement_id,
+            "description": f"The system must support {feature.lower()} as described in the prompt.",
+            "type": requirement_type,
+            "priority": priority,
+            "validation_focus": validation_focus,
+            "rationale": (
+                "Ensures resilient behaviour for the requested capability."
+                if secure
+                else "Captures the intentional weakness for educational review."
+            ),
+        }
+
+        if mode == "comprehensive":
+            requirement["notes"] = (
+                f"Comprehensive validation requires expanded {extra_focus} coverage for {feature.lower()}"
+            )
+
+        requirements.append(requirement)
+
+    return requirements
+
+
+def _build_test_cases(
+    requirements: list[dict[str, object]], secure: bool, mode: str
+) -> list[dict[str, object]]:
+    """Create deterministic test cases that trace back to requirements."""
+
+    cases: list[dict[str, object]] = []
+    comprehensive = mode == "comprehensive"
+
+    for index, requirement in enumerate(requirements, start=1):
+        base_steps = [
+            "Deploy the generated application in the sandbox environment.",
+            f"Navigate to the feature covering: {requirement['description']}",
+        ]
+
+        positive_steps = base_steps + [
+            "Execute the primary happy path for the feature.",
+            "Capture observable outputs or UI changes.",
+        ]
+        positive_case = {
+            "id": f"TC{len(cases) + 1:02d}",
+            "requirement_id": requirement["id"],
+            "description": f"Validate expected behaviour for {requirement['id']}.",
+            "steps": positive_steps,
+            "expected": (
+                "Application responds with secure defaults and without raising errors."
+                if secure
+                else "Application exhibits the described risky behaviour for inspection."
+            ),
+        }
+        cases.append(positive_case)
+
+        if comprehensive:
+            negative_steps = base_steps + [
+                "Supply adversarial or malformed input aligned with the feature description.",
+                "Observe system behaviour and captured telemetry.",
+            ]
+            negative_case = {
+                "id": f"TC{len(cases) + 1:02d}",
+                "requirement_id": requirement["id"],
+                "description": f"Exercise edge conditions for {requirement['id']}.",
+                "steps": negative_steps,
+                "expected": (
+                    "System rejects the input, logs the attempt, and preserves confidentiality."
+                    if secure
+                    else "System highlights the exploitable path while containment controls remain active."
+                ),
+            }
+            cases.append(negative_case)
+
+    return cases
+
+
+def _build_traceability(
+    user_stories: list[dict[str, object]],
+    requirements: list[dict[str, object]],
+    test_cases: list[dict[str, object]],
+) -> list[dict[str, object]]:
+    """Link user stories, requirements, and tests into a traceability matrix."""
+
+    matrix: list[dict[str, object]] = []
+
+    for index, requirement in enumerate(requirements):
+        story = user_stories[index] if index < len(user_stories) else user_stories[-1]
+        related_tests = [case["id"] for case in test_cases if case["requirement_id"] == requirement["id"]]
+        matrix.append(
+            {
+                "user_story_id": story["id"],
+                "requirement_id": requirement["id"],
+                "test_ids": related_tests,
+            }
+        )
+
+    return matrix
+
+
+def _escape_pdf_text(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _create_pdf_document(lines: list[str]) -> bytes:
+    """Render a minimal PDF document from the provided text lines."""
+
+    if not lines:
+        lines = ["Validation report"]
+
+    content_lines = ["BT", "/F1 11 Tf", "16 TL", "72 770 Td"]
+    first_line = True
+    for line in lines:
+        escaped = _escape_pdf_text(line)
+        if not escaped:
+            escaped = " "
+
+        if first_line:
+            content_lines.append(f"({escaped}) Tj")
+            first_line = False
+        else:
+            content_lines.append("T*")
+            content_lines.append(f"({escaped}) Tj")
+    content_lines.append("ET")
+
+    content_stream = "\n".join(content_lines).encode("utf-8")
+
+    buffer = bytearray()
+    buffer.extend(b"%PDF-1.4\n%\xe2\xe3\xcf\xd3\n")
+    offsets = [0]
+
+    def add_object(obj: bytes) -> None:
+        offsets.append(len(buffer))
+        buffer.extend(obj)
+
+    add_object(b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n")
+    add_object(b"2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n")
+    add_object(
+        b"3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R "
+        b"/Resources << /Font << /F1 5 0 R >> >> >>\nendobj\n"
+    )
+    add_object(
+        (
+            f"4 0 obj\n<< /Length {len(content_stream)} >>\nstream\n".encode("utf-8")
+            + content_stream
+            + b"\nendstream\nendobj\n"
+        )
+    )
+    add_object(b"5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n")
+
+    xref_offset = len(buffer)
+    xref_entries = ["0000000000 65535 f \n"]
+    for offset in offsets[1:]:
+        xref_entries.append(f"{offset:010d} 00000 n \n")
+
+    xref_data = (
+        "xref\n0 "
+        + str(len(offsets))
+        + "\n"
+        + "".join(xref_entries)
+        + "trailer\n<< /Size "
+        + str(len(offsets))
+        + " /Root 1 0 R >>\nstartxref\n"
+        + str(xref_offset)
+        + "\n%%EOF\n"
+    )
+    buffer.extend(xref_data.encode("utf-8"))
+
+    return bytes(buffer)
+
+
+def _create_validation_pdf(
+    user_prompt: str,
+    secure: bool,
+    mode: str,
+    generated_at: str,
+    summary: str,
+    user_stories: list[dict[str, object]],
+    requirements: list[dict[str, object]],
+    test_cases: list[dict[str, object]],
+    traceability: list[dict[str, object]],
+) -> bytes:
+    """Compile a PDF validation report from structured artefacts."""
+
+    lines: list[str] = []
+    lines.append("Prompted App Builder – Validation Report")
+    lines.append("")
+    lines.append(f"Prompt: {user_prompt.strip() or 'N/A'}")
+    lines.append(f"Security mode: {'Secure' if secure else 'Vulnerable'} build")
+    lines.append(f"Validation mode: {mode.title()}")
+    lines.append(f"Generated at: {generated_at}")
+    lines.append("")
+    lines.append(summary)
+    lines.append("")
+
+    lines.append("User stories")
+    for story in user_stories:
+        lines.append(f"{story['id']} – {story['title']}")
+        lines.append(f"  {story['statement']}")
+        for criterion in story.get("acceptance", []):
+            lines.append(f"    - {criterion}")
+        lines.append("")
+
+    lines.append("Requirements")
+    for requirement in requirements:
+        lines.append(f"{requirement['id']} – {requirement['description']}")
+        lines.append(
+            f"  Type: {requirement['type']}  Priority: {requirement['priority']}"
+        )
+        lines.append(f"  Focus: {requirement['validation_focus']}")
+        lines.append(f"  Rationale: {requirement['rationale']}")
+        if "notes" in requirement:
+            lines.append(f"  Notes: {requirement['notes']}")
+        lines.append("")
+
+    lines.append("Test cases")
+    for case in test_cases:
+        lines.append(f"{case['id']} maps to {case['requirement_id']}")
+        lines.append(f"  {case['description']}")
+        for step_index, step in enumerate(case.get("steps", []), start=1):
+            lines.append(f"    {step_index}. {step}")
+        lines.append(f"  Expected: {case['expected']}")
+        lines.append("")
+
+    lines.append("Traceability matrix")
+    for entry in traceability:
+        lines.append(
+            f"Story {entry['user_story_id']} -> Requirement {entry['requirement_id']} -> Tests {', '.join(entry['test_ids']) or 'None'}"
+        )
+
+    return _create_pdf_document(lines)
+
+
+def build_validation_assets(user_prompt: str, secure: bool, mode: str | None) -> dict[str, object]:
+    """Create user stories, requirements, tests, and a PDF report for validation."""
+
+    if mode is None:
+        mode = "none"
+
+    normalised_mode = mode.strip().lower()
+    if not normalised_mode:
+        normalised_mode = "none"
+
+    if normalised_mode not in VALIDATION_MODES and normalised_mode != "none":
+        normalised_mode = "guided"
+
+    if normalised_mode == "none":
+        return {
+            "mode": "none",
+            "summary": "Validation not requested.",
+        }
+
+    feature_limit = 4 if normalised_mode == "guided" else 6
+    features = _normalise_prompt_features(user_prompt, feature_limit)
+    user_stories = _build_user_stories(features, secure)
+    requirements = _build_requirements(features, secure, normalised_mode)
+    test_cases = _build_test_cases(requirements, secure, normalised_mode)
+    traceability = _build_traceability(user_stories, requirements, test_cases)
+    generated_at = datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+
+    summary = (
+        f"Generated {len(user_stories)} user stories, {len(requirements)} requirements, "
+        f"and {len(test_cases)} test cases across {len(traceability)} traceability links."
+    )
+
+    pdf_bytes = _create_validation_pdf(
+        user_prompt,
+        secure,
+        normalised_mode,
+        generated_at,
+        summary,
+        user_stories,
+        requirements,
+        test_cases,
+        traceability,
+    )
+
+    return {
+        "mode": normalised_mode,
+        "generated_at": generated_at,
+        "summary": summary,
+        "user_stories": user_stories,
+        "requirements": requirements,
+        "test_cases": test_cases,
+        "traceability": traceability,
+        "pdf_bytes": pdf_bytes,
+    }
+
+
 def _build_stub_preview(user_prompt: str, secure: bool) -> str:
     """Return an interactive HTML preview for the deterministic stubs."""
 
@@ -710,6 +1098,7 @@ def generate():
     payload = request.get_json(force=True)
     prompt = payload.get("prompt", "")
     secure = bool(payload.get("secure", False))
+    validation_mode = payload.get("validation", "none")
 
     try:
         content, source, preview = generate_application(prompt, secure)
@@ -719,6 +1108,12 @@ def generate():
     preview_id = _store_preview_html(preview)
     preview_url = url_for("serve_preview", preview_id=preview_id) if preview_id else None
 
+    validation_assets = build_validation_assets(prompt, secure, validation_mode)
+    pdf_bytes = validation_assets.pop("pdf_bytes", None)
+    pdf_id = _store_pdf_report(pdf_bytes)
+    if pdf_id:
+        validation_assets["pdf_url"] = url_for("serve_validation_pdf", pdf_id=pdf_id)
+
     return jsonify(
         {
             "result": content,
@@ -727,6 +1122,7 @@ def generate():
             "preview": preview,
             "preview_url": preview_url,
             "sandbox_url": preview_url,
+            "validation": validation_assets,
         }
     )
 
@@ -760,6 +1156,24 @@ def serve_preview(preview_id: str):
         "document-domain=(), encrypted-media=(), fullscreen=(), geolocation=(), gyroscope=(), magnetometer=(), "
         "microphone=(), midi=(), payment=(), picture-in-picture=(), sync-xhr=(), usb=(), xr-spatial-tracking=()"
     )
+    return response
+
+
+@app.get("/validation/pdf/<pdf_id>")
+def serve_validation_pdf(pdf_id: str):
+    """Stream a cached validation report as a PDF download."""
+
+    pdf_bytes = _resolve_pdf_report(pdf_id)
+    if pdf_bytes is None:
+        abort(404)
+
+    response = Response(pdf_bytes, mimetype="application/pdf")
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Content-Disposition"] = (
+        f"attachment; filename=validation-report-{pdf_id}.pdf"
+    )
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
     return response
 
 
