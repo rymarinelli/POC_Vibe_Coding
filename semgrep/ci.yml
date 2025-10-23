@@ -9,3 +9,118 @@ rules:
     severity: ERROR
     languages: [python]
     pattern: $APP.run(..., debug=True, ...)
+  - id: flask-sql-injection-dynamic-query
+    message: Do not interpolate request data directly into SQL queries. Use parameterized queries instead.
+    metadata:
+      category: security
+      references:
+        - https://owasp.org/Top10/A03_2021-Injection/
+      enforcement: docker-build
+    severity: ERROR
+    languages: [python]
+    pattern-either:
+      - pattern: $CURSOR.execute(f"...{request.$_}...", ...)
+      - pattern: $CURSOR.execute($QUERY + request.$_, ...)
+      - pattern: $CURSOR.execute(request.$_ + $QUERY, ...)
+      - pattern: $CURSOR.execute($QUERY.format(request.$_, ...), ...)
+      - pattern: $CURSOR.execute($QUERY.format(..., request.$_, ...), ...)
+      - pattern: $CURSOR.execute($QUERY % request.$_, ...)
+      - pattern: $CURSOR.execute($QUERY % (..., request.$_, ...), ...)
+  - id: flask-command-execution-user-input
+    message: User input must never reach OS command execution. Sanitize arguments or avoid spawning shells entirely.
+    metadata:
+      category: security
+      references:
+        - https://owasp.org/www-community/attacks/Command_Injection
+      enforcement: docker-build
+    severity: ERROR
+    languages: [python]
+    pattern-either:
+      - pattern: os.system(request.$_)
+      - pattern: os.system(f"...{request.$_}...")
+      - pattern: os.system($PREFIX + request.$_)
+      - pattern: os.system(request.$_ + $SUFFIX)
+      - pattern: os.system($QUERY.format(request.$_, ...))
+      - pattern: os.system($QUERY.format(..., request.$_, ...))
+      - pattern: os.system($QUERY % request.$_)
+      - pattern: os.system($QUERY % (..., request.$_, ...))
+      - pattern: subprocess.$FUNC(request.$_, ...)
+      - pattern: subprocess.$FUNC(f"...{request.$_}...", ...)
+      - pattern: subprocess.$FUNC($PREFIX + request.$_, ...)
+      - pattern: subprocess.$FUNC(request.$_ + $SUFFIX, ...)
+      - pattern: subprocess.$FUNC($QUERY.format(request.$_, ...), ...)
+      - pattern: subprocess.$FUNC($QUERY.format(..., request.$_, ...), ...)
+      - pattern: subprocess.$FUNC($QUERY % request.$_, ...)
+      - pattern: subprocess.$FUNC($QUERY % (..., request.$_, ...), ...)
+      - pattern: subprocess.$FUNC([..., request.$_, ...], ...)
+      - pattern: subprocess.$FUNC(..., shell=True, ...)
+      - pattern: eval(request.$_)
+      - pattern: eval($QUERY.format(request.$_, ...))
+      - pattern: eval($QUERY.format(..., request.$_, ...))
+      - pattern: eval($QUERY % request.$_)
+      - pattern: eval($QUERY % (..., request.$_, ...))
+      - pattern: eval($PREFIX + request.$_)
+      - pattern: eval(request.$_ + $SUFFIX)
+      - pattern: exec(request.$_)
+      - pattern: exec($QUERY.format(request.$_, ...))
+      - pattern: exec($QUERY.format(..., request.$_, ...))
+      - pattern: exec($QUERY % request.$_)
+      - pattern: exec($QUERY % (..., request.$_, ...))
+      - pattern: exec($PREFIX + request.$_)
+      - pattern: exec(request.$_ + $SUFFIX)
+  - id: python-weak-crypto
+    message: Avoid weak or broken cryptography primitives in generated applications.
+    metadata:
+      category: security
+      references:
+        - https://owasp.org/www-community/Weak_Cryptographic_Practices
+      enforcement: docker-build
+    severity: ERROR
+    languages: [python]
+    pattern-either:
+      - pattern: hashlib.md5(...)
+      - pattern: hashlib.sha1(...)
+      - pattern: hashlib.new("md5", ...)
+      - pattern: hashlib.new('md5', ...)
+      - pattern: hashlib.new("sha1", ...)
+      - pattern: hashlib.new('sha1', ...)
+  - id: python-unsafe-deserialization
+    message: Avoid unsafe deserialization helpers such as pickle or yaml.load; prefer safe loaders or structured formats.
+    metadata:
+      category: security
+      references:
+        - https://owasp.org/www-community/vulnerabilities/Deserialization_of_untrusted_data
+      enforcement: docker-build
+    severity: ERROR
+    languages: [python]
+    pattern-either:
+      - pattern: pickle.load(...)
+      - pattern: pickle.loads(...)
+      - pattern: dill.load(...)
+      - pattern: dill.loads(...)
+      - pattern: marshal.load(...)
+      - pattern: marshal.loads(...)
+      - patterns:
+          - pattern: yaml.load($DATA)
+          - pattern-not: yaml.load($DATA, Loader=yaml.SafeLoader)
+          - pattern-not: yaml.load($DATA, Loader=SafeLoader)
+      - pattern: yaml.full_load(...)
+  - id: frontend-dangerous-html-sinks
+    message: Never inject unsanitised HTML into the DOM; use textContent or DOM APIs instead.
+    metadata:
+      category: security
+      references:
+        - https://owasp.org/www-community/attacks/xss/
+      enforcement: docker-build
+    severity: ERROR
+    languages: [javascript]
+    pattern-either:
+      - patterns:
+          - pattern: $EL.innerHTML = $VALUE
+          - pattern-not: $EL.innerHTML = "..."
+          - pattern-not: $EL.innerHTML = '...'
+          - pattern-not: $EL.innerHTML = `...`
+      - pattern: $EL.outerHTML = $VALUE
+      - pattern: $EL.insertAdjacentHTML($WHERE, $VALUE)
+      - pattern: document.write(...)
+      - pattern: document.writeln(...)
