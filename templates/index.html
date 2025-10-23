@@ -153,25 +153,26 @@
             </footer>
           </div>
         </article>
-        <article class="panel python-panel">
+        <article class="panel sandbox-panel">
           <header class="panel-header">
             <div>
               <h2 class="panel-title">Sandbox enforcement</h2>
-              <p class="panel-subtitle">Review sandboxed execution logs and Semgrep findings for Python snippets.</p>
+              <p class="panel-subtitle">Review guardrails across Python, shell, and other generated snippets.</p>
             </div>
-            <div id="python-state" class="preview-pill muted">No Python detected</div>
+            <div id="sandbox-state" class="preview-pill muted">No artefacts detected</div>
           </header>
-          <p id="python-empty" class="python-empty">
-            Python-specific analysis will appear when the response contains Python code fences.
+          <p id="sandbox-empty" class="sandbox-empty">
+            Sandbox analysis will appear after generation when code fences are detected.
           </p>
-          <div id="python-content" class="python-content hidden">
-            <section class="python-section">
-              <h3>Sandbox activity</h3>
-              <div id="python-sandbox" class="python-sandbox"></div>
+          <div id="sandbox-content" class="sandbox-content hidden">
+            <p id="sandbox-summary" class="sandbox-summary"></p>
+            <section class="sandbox-section">
+              <h3>Guardrail activity</h3>
+              <ul id="sandbox-guardrails" class="sandbox-guardrails"></ul>
             </section>
-            <section class="python-section">
-              <h3>Semgrep scan</h3>
-              <ul id="python-semgrep" class="python-semgrep"></ul>
+            <section class="sandbox-section">
+              <h3>Language breakdown</h3>
+              <div id="sandbox-languages" class="sandbox-language-grid"></div>
             </section>
           </div>
         </article>

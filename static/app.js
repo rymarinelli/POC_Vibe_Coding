@@ -19,11 +19,12 @@ const traceabilityTable = document.getElementById("traceability-table");
 const traceabilityBody = traceabilityTable ? traceabilityTable.querySelector("tbody") : null;
 const validationUpdated = document.getElementById("validation-updated");
 const validationPdf = document.getElementById("validation-pdf");
-const pythonState = document.getElementById("python-state");
-const pythonEmpty = document.getElementById("python-empty");
-const pythonContent = document.getElementById("python-content");
-const pythonSandbox = document.getElementById("python-sandbox");
-const pythonSemgrep = document.getElementById("python-semgrep");
+const sandboxState = document.getElementById("sandbox-state");
+const sandboxEmpty = document.getElementById("sandbox-empty");
+const sandboxContent = document.getElementById("sandbox-content");
+const sandboxSummary = document.getElementById("sandbox-summary");
+const sandboxGuardrails = document.getElementById("sandbox-guardrails");
+const sandboxLanguages = document.getElementById("sandbox-languages");
 const sandboxLink = document.getElementById("sandbox-link");
 const dependencyContent = document.getElementById("dependency-content");
 const dependencyEmpty = document.getElementById("dependency-empty");
@@ -45,7 +46,7 @@ const umlInsights = document.getElementById("uml-insights");
 
 const defaultPreviewMessage = previewMessage.textContent;
 const defaultValidationMessage = validationEmpty ? validationEmpty.textContent : "";
-const defaultPythonMessage = pythonEmpty ? pythonEmpty.textContent : "";
+const defaultSandboxMessage = sandboxEmpty ? sandboxEmpty.textContent : "";
 
 const RISK_RANK = {
   low: 0,
@@ -310,269 +311,288 @@ function renderCommitTimeline(commits) {
   });
 }
 
-function setPythonState(text, modifier) {
-  if (!pythonState) {
+function setSandboxState(text, modifier) {
+  if (!sandboxState) {
     return;
   }
 
-  pythonState.textContent = text;
-  pythonState.classList.remove("muted", "success", "warning");
-  if (modifier) {
-    pythonState.classList.add(modifier);
-  } else {
-    pythonState.classList.add("muted");
+  sandboxState.textContent = text;
+  sandboxState.classList.remove("muted", "success", "warning");
+  sandboxState.classList.add(modifier || "muted");
+}
+
+function clearSandboxPanel() {
+  if (sandboxGuardrails) {
+    clearChildren(sandboxGuardrails);
+  }
+  if (sandboxLanguages) {
+    clearChildren(sandboxLanguages);
   }
 }
 
-function clearPythonAnalysis() {
-  if (pythonSandbox) {
-    clearChildren(pythonSandbox);
+function resetSandboxPanel() {
+  if (!sandboxEmpty || !sandboxContent) {
+    return;
   }
-  if (pythonSemgrep) {
-    clearChildren(pythonSemgrep);
+
+  clearSandboxPanel();
+  sandboxContent.classList.add("hidden");
+  sandboxEmpty.classList.remove("hidden");
+  sandboxEmpty.textContent = defaultSandboxMessage;
+  if (sandboxSummary) {
+    sandboxSummary.textContent = "";
   }
+  setSandboxState("No artefacts detected", "muted");
 }
 
-function resetPythonPanel() {
-  if (!pythonEmpty || !pythonContent) {
+function prepareSandboxPanel() {
+  if (!sandboxEmpty || !sandboxContent) {
     return;
   }
 
-  clearPythonAnalysis();
-  pythonContent.classList.add("hidden");
-  pythonEmpty.classList.remove("hidden");
-  pythonEmpty.textContent = defaultPythonMessage;
-  setPythonState("No Python detected", "muted");
+  clearSandboxPanel();
+  sandboxContent.classList.add("hidden");
+  sandboxEmpty.classList.remove("hidden");
+  sandboxEmpty.textContent = "Inspecting response for sandbox activity…";
+  if (sandboxSummary) {
+    sandboxSummary.textContent = "";
+  }
+  setSandboxState("Inspecting…", "muted");
 }
 
-function preparePythonPanel() {
-  if (!pythonEmpty || !pythonContent) {
+function renderSandboxGuardrails(guardrails) {
+  if (!sandboxGuardrails) {
     return;
   }
 
-  clearPythonAnalysis();
-  pythonContent.classList.add("hidden");
-  pythonEmpty.classList.remove("hidden");
-  pythonEmpty.textContent = "Inspecting response for Python artefacts…";
-  setPythonState("Inspecting…", "muted");
+  clearChildren(sandboxGuardrails);
+  const entries = Array.isArray(guardrails) ? guardrails.filter(Boolean) : [];
+  if (!entries.length) {
+    const item = document.createElement("li");
+    item.className = "sandbox-guardrail empty";
+    item.textContent = "No guardrail alerts logged.";
+    sandboxGuardrails.appendChild(item);
+    return;
+  }
+
+  entries.forEach((note) => {
+    const item = document.createElement("li");
+    item.className = "sandbox-guardrail";
+    item.textContent = note;
+    sandboxGuardrails.appendChild(item);
+  });
 }
 
-function renderPythonAnalysis(python) {
-  if (!pythonEmpty || !pythonContent) {
+function snippetExcerpt(text) {
+  if (!text) {
+    return "(no code captured)";
+  }
+  const maxChars = 600;
+  if (text.length <= maxChars) {
+    return text;
+  }
+  return `${text.slice(0, maxChars - 1).trim()}…`;
+}
+
+function buildSandboxLanguageCard(language) {
+  const risk = normaliseRisk(language.risk || "medium");
+  const card = document.createElement("article");
+  card.className = `sandbox-language risk-${risk}`;
+
+  const header = document.createElement("header");
+  header.className = "sandbox-language-header";
+
+  const title = document.createElement("h3");
+  const label = language.display_name || language.language || "code";
+  title.textContent = capitalise(label);
+  header.appendChild(title);
+
+  const snippetCount = Array.isArray(language.snippets)
+    ? language.snippets.length
+    : 0;
+  const count = document.createElement("span");
+  count.className = "sandbox-language-count";
+  count.textContent =
+    snippetCount === 1 ? "1 snippet" : `${snippetCount} snippets`;
+  header.appendChild(count);
+
+  const statusLevel =
+    language.sandbox && language.sandbox.status === "warning"
+      ? "warning"
+      : "success";
+  const status = document.createElement("span");
+  status.className = `sandbox-language-status sandbox-language-status--${statusLevel}`;
+  status.textContent =
+    statusLevel === "warning" ? "Guardrails active" : "Sandboxed";
+  header.appendChild(status);
+
+  card.appendChild(header);
+
+  if (snippetCount) {
+    const snippetList = document.createElement("div");
+    snippetList.className = "sandbox-snippet-list";
+    language.snippets.forEach((snippet, index) => {
+      const snippetCard = document.createElement("article");
+      snippetCard.className = "sandbox-snippet";
+
+      const snippetHeader = document.createElement("header");
+      snippetHeader.className = "sandbox-snippet-header";
+
+      const badge = document.createElement("span");
+      badge.className = "item-id";
+      badge.textContent = snippet.id || `Snippet ${index + 1}`;
+      snippetHeader.appendChild(badge);
+
+      const headline = document.createElement("span");
+      headline.className = "sandbox-snippet-headline";
+      headline.textContent =
+        snippet.headline || snippet.id || "Sandbox snippet";
+      snippetHeader.appendChild(headline);
+
+      const riskBadge = document.createElement("span");
+      riskBadge.className = "sandbox-snippet-risk";
+      riskBadge.textContent = capitalise(snippet.risk || "medium");
+      snippetHeader.appendChild(riskBadge);
+
+      snippetCard.appendChild(snippetHeader);
+
+      const preview = document.createElement("pre");
+      preview.textContent = snippetExcerpt(
+        snippet.excerpt || snippet.code || ""
+      );
+      snippetCard.appendChild(preview);
+
+      if (Array.isArray(snippet.notes) && snippet.notes.length) {
+        const notes = document.createElement("ul");
+        notes.className = "sandbox-snippet-notes";
+        snippet.notes.forEach((note) => {
+          const noteItem = document.createElement("li");
+          noteItem.textContent = note;
+          notes.appendChild(noteItem);
+        });
+        snippetCard.appendChild(notes);
+      }
+
+      snippetList.appendChild(snippetCard);
+    });
+    card.appendChild(snippetList);
+  }
+
+  const executions =
+    language.sandbox && Array.isArray(language.sandbox.executions)
+      ? language.sandbox.executions
+      : [];
+  if (executions.length) {
+    const executionList = document.createElement("ul");
+    executionList.className = "sandbox-execution-list";
+    executions.forEach((execution, index) => {
+      const item = document.createElement("li");
+      item.className = "sandbox-execution";
+      if (execution.error) {
+        item.classList.add("blocked");
+      }
+      const label = document.createElement("strong");
+      label.textContent = execution.snippet_id || `Execution ${index + 1}`;
+      item.appendChild(label);
+
+      const note = document.createElement("span");
+      note.textContent = execution.note ||
+        (execution.error ? "Blocked by sandbox policy." : "Executed inside sandbox.");
+      item.appendChild(note);
+
+      executionList.appendChild(item);
+    });
+    card.appendChild(executionList);
+  }
+
+  const findings = Array.isArray(language.findings)
+    ? language.findings.filter(Boolean)
+    : [];
+  if (findings.length) {
+    const findingList = document.createElement("ul");
+    findingList.className = "sandbox-finding-list";
+    findings.forEach((finding) => {
+      const item = document.createElement("li");
+      item.className = "sandbox-finding";
+
+      const meta = document.createElement("div");
+      meta.className = "finding-meta";
+      const severity = document.createElement("span");
+      severity.textContent = (finding.severity || "info").toUpperCase();
+      meta.appendChild(severity);
+      if (finding.rule) {
+        const rule = document.createElement("span");
+        rule.textContent = finding.rule;
+        meta.appendChild(rule);
+      }
+      item.appendChild(meta);
+
+      if (finding.message) {
+        const message = document.createElement("p");
+        message.className = "finding-message";
+        message.textContent = finding.message;
+        item.appendChild(message);
+      }
+
+      findingList.appendChild(item);
+    });
+    card.appendChild(findingList);
+  }
+
+  return card;
+}
+
+function renderSandboxAnalysis(sandbox) {
+  if (!sandboxEmpty || !sandboxContent) {
     return;
   }
 
-  if (!python) {
-    resetPythonPanel();
+  if (!sandbox || !Array.isArray(sandbox.languages) || !sandbox.languages.length) {
+    resetSandboxPanel();
     return;
   }
 
-  clearPythonAnalysis();
-  pythonEmpty.classList.add("hidden");
-  pythonContent.classList.remove("hidden");
+  clearSandboxPanel();
+  sandboxEmpty.classList.add("hidden");
+  sandboxContent.classList.remove("hidden");
 
-  const snippets = Array.isArray(python.snippets) ? python.snippets : [];
-  const snippetLookup = new Map();
-  snippets.forEach((snippet) => {
-    if (snippet && snippet.id) {
-      snippetLookup.set(snippet.id, snippet);
+  if (sandboxSummary) {
+    sandboxSummary.textContent = sandbox.summary || "Sandbox ready.";
+  }
+
+  renderSandboxGuardrails(sandbox.guardrails);
+
+  const languages = sandbox.languages
+    .map((language) => language || {})
+    .filter((language) => Object.keys(language).length);
+
+  if (!languages.length) {
+    resetSandboxPanel();
+    return;
+  }
+
+  languages.forEach((language) => {
+    if (!sandboxLanguages) {
+      return;
     }
+    sandboxLanguages.appendChild(buildSandboxLanguageCard(language));
   });
 
-  const snippetCount = snippets.length;
-  if (!snippetCount) {
-    pythonContent.classList.add("hidden");
-    pythonEmpty.classList.remove("hidden");
-    pythonEmpty.textContent = "Python artefacts were detected but could not be parsed.";
-    setPythonState("Python analysis unavailable", "warning");
-    return;
-  }
-
-  let stateModifier = "success";
-  if (python.sandbox && python.sandbox.status === "warning") {
-    stateModifier = "warning";
-  }
-
+  const names = languages.map((language) =>
+    capitalise(language.display_name || language.language || "code")
+  );
   const descriptor =
-    snippetCount === 1
-      ? "1 Python snippet analysed"
-      : `${snippetCount} Python snippets analysed`;
-  setPythonState(descriptor, stateModifier);
+    names.length === 1
+      ? `${names[0]} sandboxed`
+      : `${names.length} languages sandboxed`;
 
-  if (pythonSandbox) {
-    const executions =
-      python.sandbox && Array.isArray(python.sandbox.executions)
-        ? python.sandbox.executions
-        : [];
-    if (executions.length) {
-      executions.forEach((execution, index) => {
-        const card = document.createElement("article");
-        card.className = "python-execution";
+  const overallRisk = languages.reduce((current, language) => {
+    const value = RISK_RANK[normaliseRisk(language.risk || "medium")] || 0;
+    return Math.max(current, value);
+  }, 0);
 
-        const header = document.createElement("header");
-        header.className = "python-execution__header";
-
-        const title = document.createElement("span");
-        title.className = "python-execution__title";
-        const snippetMeta = execution.snippet_id
-          ? snippetLookup.get(execution.snippet_id)
-          : null;
-        const label = execution.snippet_id || `Snippet ${index + 1}`;
-        if (snippetMeta && snippetMeta.headline) {
-          title.textContent = `${label} – ${snippetMeta.headline}`;
-        } else {
-          title.textContent = label;
-        }
-        header.appendChild(title);
-
-        const status = document.createElement("span");
-        status.className = "python-execution__status";
-        let statusLabel = "Completed";
-        let statusClass = "success";
-
-        if (execution.timeout) {
-          statusLabel = "Timed out";
-          statusClass = "warning";
-        } else if (execution.error) {
-          statusClass = "warning";
-          statusLabel =
-            execution.error === "python-not-found"
-              ? "Sandbox unavailable"
-              : "Execution issue";
-        } else if (
-          typeof execution.exit_code === "number" &&
-          execution.exit_code !== 0
-        ) {
-          statusLabel = `Exit ${execution.exit_code}`;
-          statusClass = "warning";
-        }
-
-        status.textContent = statusLabel;
-        status.classList.add(`python-execution__status--${statusClass}`);
-        header.appendChild(status);
-
-        card.appendChild(header);
-
-        if (execution.note) {
-          const note = document.createElement("p");
-          note.className = "python-execution__note";
-          note.textContent = execution.note;
-          card.appendChild(note);
-        }
-
-        const stdoutHeader = document.createElement("h4");
-        stdoutHeader.textContent = "stdout";
-        card.appendChild(stdoutHeader);
-
-        const stdoutBlock = document.createElement("pre");
-        stdoutBlock.className = "python-stream";
-        stdoutBlock.textContent = execution.stdout
-          ? execution.stdout
-          : "(no stdout captured)";
-        card.appendChild(stdoutBlock);
-
-        const stderrHeader = document.createElement("h4");
-        stderrHeader.textContent = "stderr";
-        card.appendChild(stderrHeader);
-
-        const stderrBlock = document.createElement("pre");
-        stderrBlock.className = "python-stream";
-        stderrBlock.textContent = execution.stderr
-          ? execution.stderr
-          : "(no stderr captured)";
-        card.appendChild(stderrBlock);
-
-        pythonSandbox.appendChild(card);
-      });
-    } else {
-      const empty = document.createElement("p");
-      empty.className = "python-empty-message";
-      empty.textContent = "No sandbox executions were recorded.";
-      pythonSandbox.appendChild(empty);
-    }
-  }
-
-  if (pythonSemgrep) {
-    const semgrep = python.semgrep || {};
-    const issues = Array.isArray(semgrep.issues) ? semgrep.issues : [];
-
-    if (issues.length) {
-      issues.forEach((issue) => {
-        const item = document.createElement("li");
-        item.className = "semgrep-item";
-
-        const heading = document.createElement("div");
-        heading.className = "semgrep-heading";
-
-        const severity = document.createElement("span");
-        const severityLabel = (issue.severity || "INFO").toLowerCase();
-        severity.className = `semgrep-severity semgrep-severity--${severityLabel}`;
-        severity.textContent = issue.severity || "INFO";
-        heading.appendChild(severity);
-
-        const rule = document.createElement("span");
-        rule.className = "semgrep-rule";
-        rule.textContent = issue.check_id || "Unknown rule";
-        heading.appendChild(rule);
-
-        item.appendChild(heading);
-
-        const message = document.createElement("p");
-        message.className = "semgrep-message";
-        message.textContent = issue.message || "Semgrep reported a violation.";
-        item.appendChild(message);
-
-        if (issue.path || issue.start_line || issue.end_line) {
-          const location = document.createElement("p");
-          location.className = "semgrep-location";
-          const startLine = issue.start_line ? `:${issue.start_line}` : "";
-          const endLine =
-            issue.end_line && issue.end_line !== issue.start_line
-              ? `-${issue.end_line}`
-              : "";
-          const path = issue.path || "snippet";
-          location.textContent = `${path}${startLine}${endLine}`;
-          item.appendChild(location);
-        }
-
-        pythonSemgrep.appendChild(item);
-      });
-    } else {
-      const item = document.createElement("li");
-      item.className = "semgrep-item semgrep-item--empty";
-      const status = semgrep.status || "ok";
-      if (status === "ok") {
-        item.textContent = "No Semgrep findings detected.";
-      } else {
-        const reason = semgrep.error || "Semgrep analysis unavailable.";
-        item.textContent = reason;
-      }
-      pythonSemgrep.appendChild(item);
-    }
-
-    if (Array.isArray(semgrep.tool_errors) && semgrep.tool_errors.length) {
-      const toolErrors = semgrep.tool_errors;
-        const item = document.createElement("li");
-        item.className = "semgrep-item semgrep-item--warning";
-        item.textContent = `Semgrep reported ${toolErrors.length} rule errors.`;
-        pythonSemgrep.appendChild(item);
-      }
-    }
-
-    if (semgrep.stderr) {
-      const stderrItem = document.createElement("li");
-      stderrItem.className = "semgrep-item";
-      const label = document.createElement("p");
-      label.className = "semgrep-location";
-      label.textContent = "Semgrep output";
-      const stderrPre = document.createElement("pre");
-      stderrPre.className = "python-stream";
-      stderrPre.textContent = semgrep.stderr;
-      stderrItem.appendChild(label);
-      stderrItem.appendChild(stderrPre);
-      pythonSemgrep.appendChild(stderrItem);
-    }
-  }
+  const modifier = overallRisk >= RISK_RANK.high ? "warning" : "success";
+  setSandboxState(descriptor, modifier);
 }
 
 function setValidationState(text, modifier) {
@@ -1600,7 +1620,7 @@ generatorForm.addEventListener("submit", async (event) => {
   setPreviewState("Rendering…", "muted");
   previewFrame.srcdoc = "";
   prepareValidationPanel(validationMode);
-  preparePythonPanel();
+  prepareSandboxPanel();
   prepareUmlPanel();
   updateSandboxLink(null);
   if (dependencyEmpty) {
@@ -1643,7 +1663,7 @@ generatorForm.addEventListener("submit", async (event) => {
     output.textContent = message;
     updatePreview(payload.preview, payload.source);
     renderValidationAssets(payload.validation);
-    renderPythonAnalysis(payload.python);
+    renderSandboxAnalysis(payload.sandbox);
     renderUmlMap(payload.result, payload.validation, payload.architecture);
     updateSandboxLink(payload.sandbox_url);
     renderDependencies(payload.dependencies);
@@ -1659,7 +1679,7 @@ generatorForm.addEventListener("submit", async (event) => {
     updatePreview(null, null, "Rendering skipped because generation failed.");
     setValidationState("Validation failed", "warning");
     showUmlError("Architecture map unavailable because generation failed.");
-    setPythonState("Analysis unavailable", "warning");
+    setSandboxState("Analysis unavailable", "warning");
   }
 });
 
@@ -1670,3 +1690,4 @@ renderPromptHistory([]);
 renderRuleSet([]);
 renderDependencies(null);
 renderCommitTimeline([]);
+resetSandboxPanel();

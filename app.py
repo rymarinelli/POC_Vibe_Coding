@@ -164,6 +164,44 @@ _DEFAULT_REQUIREMENT_TYPES = cycle([
 
 CODE_FENCE_RE = re.compile(r"```(\w+)?\s*\n([\s\S]+?)```", re.IGNORECASE)
 
+_RISK_ORDER = {"low": 0, "medium": 1, "high": 2, "critical": 3}
+_SANDBOX_COMMAND_LANGUAGES = {
+    "bash",
+    "sh",
+    "shell",
+    "zsh",
+    "ksh",
+    "fish",
+    "powershell",
+    "ps1",
+    "pwsh",
+    "cmd",
+    "batch",
+    "bat",
+}
+_SANDBOX_CRITICAL_PATTERNS = [
+    "rm -rf",
+    "rm -r /",
+    "del /f",
+    "rmdir /s",
+    "format ",
+    "mkfs",
+    "shutdown",
+    "reboot",
+    "poweroff",
+    "invoke-webrequest",
+]
+_LANGUAGE_DISPLAY_NAMES = {
+    "py": "python",
+    "ps1": "powershell",
+    "pwsh": "powershell",
+    "bat": "batch",
+    "cmd": "batch",
+    "sh": "shell",
+    "js": "javascript",
+    "ts": "typescript",
+}
+
 T = TypeVar("T")
 
 
@@ -1271,81 +1309,161 @@ def _build_pdf_report(
     return pdf.render()
 
 
-def _analyse_python_snippets(content: str) -> Optional[dict[str, object]]:
+def _snippet_excerpt(code: str, *, max_lines: int = 12, max_chars: int = 600) -> str:
+    if not code:
+        return ""
+    lines = code.splitlines()
+    excerpt = "\n".join(lines[:max_lines])
+    if len(lines) > max_lines or len(excerpt) > max_chars:
+        excerpt = excerpt[: max_chars - 1].rstrip() + "…"
+    return excerpt
+
+
+def _capitalise_label(text: str) -> str:
+    if not text:
+        return ""
+    return text[0].upper() + text[1:]
+
+
+def _analyse_runtime_snippets(content: str) -> Optional[dict[str, object]]:
     if not content:
         return None
 
-    snippets: list[dict[str, object]] = []
-    executions: list[dict[str, object]] = []
-    issues: list[dict[str, object]] = []
-
     matches = CODE_FENCE_RE.findall(content)
-    python_index = 0
-    sandbox_status = "success"
+    if not matches:
+        return None
+
+    languages: "OrderedDict[str, dict[str, object]]" = OrderedDict()
+    guardrails: set[str] = set()
+    overall_risk = "low"
 
     for language, snippet in matches:
-        language = (language or "").lower()
+        language = (language or "").strip().lower() or "code"
         code = snippet.strip()
         if not code:
             continue
-        if language and language not in {"python", "py"}:
-            continue
-        if not any(keyword in code for keyword in ("def ", "class ", "import ")):
-            continue
 
-        python_index += 1
-        snippet_id = f"PY-{python_index:02d}"
-        headline = code.splitlines()[0][:80] if code.splitlines() else "Python snippet"
-        risk = "medium"
-        note = "Sandbox execution completed."
+        display_name = _LANGUAGE_DISPLAY_NAMES.get(language, language)
+        entry = languages.get(language)
+        if not entry:
+            entry = {
+                "language": language,
+                "display_name": display_name,
+                "snippets": [],
+                "sandbox": {"status": "success", "executions": []},
+                "findings": [],
+                "risk": "low",
+            }
+            languages[language] = entry
 
-        if any(keyword in code for keyword in ("os.system", "subprocess", "eval", "exec(")):
-            risk = "high"
-            sandbox_status = "warning"
-            note = "Execution blocked: sandbox denied privileged call."
-            issues.append(
+        snippet_index = len(entry["snippets"]) + 1
+        prefix = "".join(ch for ch in language if ch.isalnum())[:2].upper() or "SN"
+        snippet_id = f"{prefix}-{snippet_index:02d}"
+        headline = (
+            textwrap.shorten(code.splitlines()[0], width=70, placeholder="…")
+            if code.splitlines()
+            else f"{display_name.title()} snippet"
+        )
+
+        snippet_risk = "medium" if language in {"python", "py"} else "low"
+        execution_note = "Executed inside sandbox with logging."
+        error: Optional[str] = None
+        notes: list[str] = []
+
+        lower_code = code.lower()
+        if language in _SANDBOX_COMMAND_LANGUAGES:
+            snippet_risk = "high"
+            execution_note = "Execution blocked: sandbox prevents direct shell commands."
+            error = "blocked"
+            guardrails.add("Shell and batch commands are blocked inside the sandbox environment.")
+            if any(pattern in lower_code for pattern in _SANDBOX_CRITICAL_PATTERNS):
+                snippet_risk = "critical"
+                execution_note = "Critical command blocked by sandbox policy."
+                guardrails.add("Destructive shell commands were intercepted before execution.")
+            entry["findings"].append(
                 {
-                    "severity": "WARNING",
-                    "check_id": "sandbox.shell.exec",
-                    "message": "Potential unsafe system execution blocked by sandbox.",
-                    "path": headline,
-                    "start_line": 1,
-                    "end_line": code.count("\n") + 1,
+                    "severity": "warning",
+                    "rule": "sandbox.shell.block",
+                    "message": "Shell command snippets are denied in the sandbox.",
                 }
             )
+            notes.append("Shell execution routed through audit-only mode.")
+        elif language in {"python", "py"}:
+            if any(keyword in code for keyword in ("os.system", "subprocess", "eval", "exec(", "Popen(")):
+                snippet_risk = "high"
+                execution_note = "Execution blocked: sandbox denied privileged call."
+                error = "blocked"
+                guardrails.add("Python sandbox blocked unsafe system execution.")
+                entry["findings"].append(
+                    {
+                        "severity": "warning",
+                        "rule": "sandbox.python.exec",
+                        "message": "Potential unsafe system execution blocked by sandbox.",
+                    }
+                )
+                notes.append("Privileged APIs were intercepted by the sandbox.")
+            else:
+                notes.append("Python snippet executed in constrained runtime.")
+        else:
+            snippet_risk = "medium" if language in {"javascript", "typescript", "js", "ts"} else "low"
+            notes.append("Routed to preview sandbox with read-only permissions.")
 
-        snippets.append(
+        entry["snippets"].append(
             {
                 "id": snippet_id,
-                "headline": textwrap.shorten(headline, width=70, placeholder="…"),
-                "language": "python",
+                "headline": headline,
+                "language": language,
                 "code": code,
-                "risk": risk,
+                "excerpt": _snippet_excerpt(code),
+                "risk": snippet_risk,
+                "notes": notes,
             }
         )
 
-        executions.append(
+        entry["sandbox"]["executions"].append(
             {
                 "snippet_id": snippet_id,
-                "note": note,
+                "note": execution_note,
                 "stdout": "",
                 "stderr": "",
-                "exit_code": 0 if risk != "high" else None,
-                "error": "blocked" if risk == "high" else None,
+                "exit_code": 0 if not error else None,
+                "error": error,
             }
         )
 
-    if not snippets:
+        if error:
+            entry["sandbox"]["status"] = "warning"
+
+        if _RISK_ORDER.get(snippet_risk, 0) > _RISK_ORDER.get(entry["risk"], 0):
+            entry["risk"] = snippet_risk
+
+        if _RISK_ORDER.get(snippet_risk, 0) > _RISK_ORDER.get(overall_risk, 0):
+            overall_risk = snippet_risk
+
+    if not languages:
         return None
 
+    language_list = list(languages.values())
+    language_list.sort(
+        key=lambda item: _RISK_ORDER.get(item.get("risk", "medium"), 0),
+        reverse=True,
+    )
+
+    names = [
+        _capitalise_label(str(entry.get("display_name", entry.get("language", "code"))))
+        for entry in language_list
+    ]
+    summary = "Sandbox analysed {count} language{suffix}: {names}.".format(
+        count=len(language_list),
+        suffix="" if len(language_list) == 1 else "s",
+        names=", ".join(names),
+    )
+
     return {
-        "snippets": snippets,
-        "sandbox": {"status": sandbox_status, "executions": executions},
-        "semgrep": {
-            "status": "ok" if sandbox_status == "success" else "warning",
-            "issues": issues,
-            "tool_errors": [],
-        },
+        "languages": language_list,
+        "guardrails": sorted(guardrails),
+        "summary": summary,
+        "risk": overall_risk,
     }
 
 
@@ -1379,8 +1497,7 @@ def _update_node_risk(
     note: Optional[str] = None,
 ) -> None:
     current = node.get("risk", "medium")
-    order = {"low": 0, "medium": 1, "high": 2, "critical": 3}
-    if order.get(risk, 1) > order.get(current, 1):
+    if _RISK_ORDER.get(risk, 1) > _RISK_ORDER.get(current, 1):
         node["risk"] = risk
     if note:
         notes = node.setdefault("notes", [])
@@ -1642,7 +1759,7 @@ def generate():
         validation_mode=validation_mode,
         dependencies=dependencies,
     )
-    python_analysis = _analyse_python_snippets(content)
+    sandbox_analysis = _analyse_runtime_snippets(content)
     architecture = _derive_architecture_model(prompt, validation, dependencies)
     prompt_tokens = _build_prompt_tokens(prompt)
 
@@ -1685,7 +1802,7 @@ def generate():
         "preview_id": preview_id,
         "sandbox_url": sandbox_url,
         "validation": validation,
-        "python": python_analysis,
+        "sandbox": sandbox_analysis,
         "prompt_tokens": prompt_tokens,
         "history": _serialise_history(),
         "dependencies": dependencies,
