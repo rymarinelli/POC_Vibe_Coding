@@ -303,14 +303,176 @@ body {
   color: #e2e8f0;
 }
 
-.mapping-panel {
-  background: linear-gradient(180deg, rgba(8, 11, 29, 0.95), rgba(15, 23, 42, 0.88));
+.python-panel {
+  background: #111827;
   color: #e2e8f0;
 }
 
-.validation-panel {
-  grid-column: 1 / -1;
-  background: linear-gradient(165deg, rgba(15, 23, 42, 0.94), rgba(99, 102, 241, 0.12));
+.python-empty {
+  margin: 0;
+  font-size: 0.95rem;
+  color: rgba(226, 232, 240, 0.8);
+}
+
+.python-content {
+  display: grid;
+  gap: 1.5rem;
+}
+
+.python-section h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1.05rem;
+  color: #e2e8f0;
+}
+
+.python-sandbox {
+  display: grid;
+  gap: 1rem;
+}
+
+.python-execution {
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(226, 232, 240, 0.18);
+  border-radius: 12px;
+  padding: 1rem;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.python-execution__header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.python-execution__title {
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.python-execution__status {
+  font-size: 0.8rem;
+  font-weight: 600;
+  padding: 0.2rem 0.75rem;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 232, 240, 0.25);
+}
+
+.python-execution__status--success {
+  background: rgba(16, 185, 129, 0.2);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #bbf7d0;
+}
+
+.python-execution__status--warning {
+  background: rgba(248, 113, 113, 0.2);
+  border-color: rgba(248, 113, 113, 0.35);
+  color: #fecaca;
+}
+
+.python-execution__note {
+  margin: 0;
+  color: rgba(226, 232, 240, 0.75);
+  font-size: 0.9rem;
+}
+
+.python-stream {
+  margin: 0;
+  padding: 0.75rem;
+  border-radius: 10px;
+  background: rgba(15, 23, 42, 0.65);
+  color: rgba(226, 232, 240, 0.92);
+  font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.python-empty-message {
+  margin: 0;
+  font-size: 0.95rem;
+  color: rgba(226, 232, 240, 0.75);
+}
+
+.python-semgrep {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+
+.semgrep-item {
+  background: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(226, 232, 240, 0.18);
+  border-radius: 12px;
+  padding: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  color: rgba(226, 232, 240, 0.88);
+}
+
+.semgrep-item--empty {
+  font-style: italic;
+}
+
+.semgrep-item--warning {
+  border-color: rgba(251, 191, 36, 0.45);
+}
+
+.semgrep-heading {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-weight: 600;
+  color: #f8fafc;
+}
+
+.semgrep-severity {
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  background: rgba(148, 163, 184, 0.25);
+  color: #e2e8f0;
+}
+
+.semgrep-severity--error {
+  background: rgba(248, 113, 113, 0.25);
+  color: #fecaca;
+}
+
+.semgrep-severity--warning {
+  background: rgba(251, 191, 36, 0.25);
+  color: #fde68a;
+}
+
+.semgrep-severity--info,
+.semgrep-severity--notice,
+.semgrep-severity--medium,
+.semgrep-severity--low {
+  background: rgba(96, 165, 250, 0.25);
+  color: #bfdbfe;
+}
+
+.semgrep-rule {
+  font-size: 0.85rem;
+  color: rgba(226, 232, 240, 0.75);
+}
+
+.semgrep-message {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.semgrep-location {
+  margin: 0;
+  font-size: 0.85rem;
+  color: rgba(226, 232, 240, 0.65);
 }
 
 .output-header {
@@ -865,6 +1027,73 @@ body {
   gap: 0.45rem;
 }
 
+.metric-card-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.chart-card {
+  gap: 1rem;
+}
+
+.chart-card canvas {
+  width: 100%;
+  height: 180px;
+  display: block;
+  border-radius: 12px;
+  background: rgba(30, 41, 59, 0.35);
+}
+
+.metric-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+
+.metric-list-item {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.metric-list-item-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+
+.metric-list-item-header span:last-child {
+  font-weight: 500;
+  color: rgba(226, 232, 240, 0.75);
+}
+
+.metric-progress {
+  height: 8px;
+  border-radius: 999px;
+  background: rgba(148, 163, 184, 0.25);
+  overflow: hidden;
+}
+
+.metric-progress span {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  background: linear-gradient(90deg, #38bdf8, #6366f1);
+}
+
+.metric-progress.critical span {
+  background: linear-gradient(90deg, #f87171, #fb7185);
+}
+
+.metric-progress.warning span {
+  background: linear-gradient(90deg, #fbbf24, #f97316);
+}
+
 .metric-label {
   font-size: 0.9rem;
   color: rgba(226, 232, 240, 0.65);
@@ -940,6 +1169,12 @@ body {
 .event-severity.info {
   background: rgba(96, 165, 250, 0.2);
   color: #bfdbfe;
+}
+
+.event-details {
+  grid-column: 2 / -1;
+  font-size: 0.75rem;
+  color: rgba(226, 232, 240, 0.6);
 }
 
 .insights ul {

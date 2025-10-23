@@ -35,143 +35,101 @@
             hardened implementation, or disable it to intentionally surface insecure patterns for educational
             analysis. The backend uses a Hugging Face model geared toward application generation.
           </p>
-          <form id="generator-form" class="generator-form">
-            <label class="input-label" for="prompt-input">Application brief</label>
-            <textarea
-              id="prompt-input"
-              placeholder="e.g. Build a Flask todo list with user registration and role-based access."
-              required
-            ></textarea>
-            <div class="input-group">
-              <div class="input-stack">
-                <label class="input-label" for="validation-select">Validation mode</label>
-                <select id="validation-select">
-                  <option value="none">No validation outputs</option>
-                  <option value="guided">Guided QA pack</option>
-                  <option value="comprehensive">Comprehensive QA pack</option>
-                </select>
-              </div>
-              <label class="filter-toggle">
-                <input type="checkbox" id="security-filter" checked />
-                <span class="slider" aria-hidden="true"></span>
-                <span id="mode-label">Security filter enabled (generate secure app)</span>
-              </label>
-            </div>
-            <p class="form-helper">
-              Selecting a validation mode generates user stories, requirements, automated tests, a traceability
-              matrix, and a downloadable QA PDF for the prompt.
-            </p>
-            <button type="submit">Generate application</button>
-          </form>
-        </section>
-        <section class="panel output-panel">
-          <div class="output-header">
-            <div>
-              <h2>Model output</h2>
-              <p class="output-subtitle">Track the generated specification and code responses in real time.</p>
-            </div>
-            <div id="mode-pill" class="mode-pill secure">Secure build</div>
-          </div>
-          <pre id="app-output" class="app-output">Provide a prompt to generate an application blueprint.</pre>
-        </section>
-        <section class="panel preview-panel">
-          <div class="output-header">
-            <div>
-              <h2>Live preview</h2>
-              <p class="output-subtitle">Rendered safely within an isolated sandbox.</p>
-            </div>
-            <div id="preview-state" class="preview-pill muted">Preview idle</div>
-          </div>
-          <iframe
-            id="app-preview"
-            class="app-preview"
-            title="Generated application preview"
-            sandbox="allow-forms allow-scripts"
-          ></iframe>
-          <p id="preview-message" class="preview-message">
-            Generated applications render inside the sandbox when the response includes HTML or when the
-            deterministic stub is used.
-          </p>
-        </section>
-        <section class="panel mapping-panel">
-          <div class="output-header">
-            <div>
-              <h2>Architecture risk map</h2>
-              <p class="output-subtitle">Interactive UML-style view of the generated system.</p>
-            </div>
-            <div id="uml-state" class="preview-pill muted">Map idle</div>
-          </div>
-          <div class="uml-legend" aria-hidden="true">
-            <span class="legend-chip" data-risk="low">Low</span>
-            <span class="legend-chip" data-risk="medium">Medium</span>
-            <span class="legend-chip" data-risk="high">High</span>
-            <span class="legend-chip" data-risk="critical">Critical</span>
-          </div>
-          <div class="uml-wrapper">
-            <svg id="uml-diagram" class="uml-diagram" role="presentation"></svg>
-            <div class="uml-sidecar">
-              <p id="uml-empty" class="uml-empty">Submit a prompt to generate an interactive architecture map.</p>
-              <div id="uml-details" class="uml-details hidden">
-                <h3 id="uml-details-title">Component</h3>
-                <p id="uml-details-risk" class="uml-details-risk"></p>
-                <p id="uml-details-description" class="uml-details-description"></p>
-                <ul id="uml-details-notes" class="uml-details-notes"></ul>
-              </div>
-              <div class="uml-insights">
-                <h3>Risk insights</h3>
-                <ul id="uml-insights" class="uml-insights-list"></ul>
-              </div>
-            </div>
-          </div>
-        </section>
-        <section class="panel validation-panel">
-          <div class="output-header">
-            <div>
-              <h2>Validation assets</h2>
-              <p class="output-subtitle">Structured QA collateral for your generated app.</p>
-            </div>
-            <div id="validation-state" class="preview-pill muted">Validation idle</div>
-          </div>
-          <p id="validation-empty" class="validation-empty">
-            Select a validation mode to produce user stories, requirements, tests, and traceability coverage.
-          </p>
-          <div id="validation-content" class="validation-content hidden">
-            <p id="validation-summary" class="validation-summary"></p>
-            <article class="validation-section">
-              <h3>User stories</h3>
-              <ul id="user-story-list" class="validation-list"></ul>
-            </article>
-            <article class="validation-section">
-              <h3>Requirements</h3>
-              <ul id="requirement-list" class="validation-list"></ul>
-            </article>
-            <article class="validation-section">
-              <h3>Test cases</h3>
-              <div id="test-case-list" class="validation-testcases"></div>
-            </article>
-            <article class="validation-section">
-              <h3>Traceability matrix</h3>
-              <table id="traceability-table" class="traceability-table">
-                <thead>
-                  <tr>
-                    <th>User story</th>
-                    <th>Requirement</th>
-                    <th>Test cases</th>
-                  </tr>
-                </thead>
-                <tbody></tbody>
-              </table>
-            </article>
-            <div class="validation-footer">
-              <span id="validation-updated" class="validation-timestamp"></span>
-              <a
-                id="validation-pdf"
-                class="validation-link hidden"
-                href="#"
-                target="_blank"
-                rel="noopener noreferrer"
-              ></a>
-            </div>
+          <label class="filter-toggle">
+            <input type="checkbox" id="security-filter" checked />
+            <span class="slider" aria-hidden="true"></span>
+            <span id="mode-label">Security filter enabled (generate secure app)</span>
+          </label>
+          <button type="submit">Generate application</button>
+        </form>
+      </section>
+      <section class="panel output-panel">
+        <div class="output-header">
+          <h2>Model output</h2>
+          <div id="mode-pill" class="mode-pill secure">Secure build</div>
+        </div>
+        <pre id="app-output" class="app-output">Provide a prompt to generate an application blueprint.</pre>
+      </section>
+      <section class="panel preview-panel">
+        <div class="output-header">
+          <h2>Live preview</h2>
+          <div id="preview-state" class="preview-pill muted">Preview idle</div>
+        </div>
+        <iframe
+          id="app-preview"
+          class="app-preview"
+          title="Generated application preview"
+          sandbox="allow-forms allow-scripts"
+        ></iframe>
+        <p id="preview-message" class="preview-message">
+          Generated applications render inside the sandbox when the response includes HTML or when the
+          deterministic stub is used.
+        </p>
+      </section>
+      <section class="panel python-panel">
+        <div class="output-header">
+          <h2>Python analysis</h2>
+          <div id="python-state" class="preview-pill muted">No Python detected</div>
+        </div>
+        <p id="python-empty" class="python-empty">
+          Generated Python snippets are executed inside a restricted sandbox and scanned with Semgrep before
+          the response is returned.
+        </p>
+        <div id="python-content" class="python-content hidden">
+          <article class="python-section">
+            <h3>Sandbox execution</h3>
+            <div id="python-sandbox" class="python-sandbox"></div>
+          </article>
+          <article class="python-section">
+            <h3>Semgrep findings</h3>
+            <ul id="python-semgrep" class="python-semgrep"></ul>
+          </article>
+        </div>
+      </section>
+      <section class="panel validation-panel">
+        <div class="output-header">
+          <h2>Validation assets</h2>
+          <div id="validation-state" class="preview-pill muted">Validation idle</div>
+        </div>
+        <p id="validation-empty" class="validation-empty">
+          Select a validation mode to produce user stories, requirements, tests, and traceability coverage.
+        </p>
+        <div id="validation-content" class="validation-content hidden">
+          <p id="validation-summary" class="validation-summary"></p>
+          <article class="validation-section">
+            <h3>User stories</h3>
+            <ul id="user-story-list" class="validation-list"></ul>
+          </article>
+          <article class="validation-section">
+            <h3>Requirements</h3>
+            <ul id="requirement-list" class="validation-list"></ul>
+          </article>
+          <article class="validation-section">
+            <h3>Test cases</h3>
+            <div id="test-case-list" class="validation-testcases"></div>
+          </article>
+          <article class="validation-section">
+            <h3>Traceability matrix</h3>
+            <table id="traceability-table" class="traceability-table">
+              <thead>
+                <tr>
+                  <th>User story</th>
+                  <th>Requirement</th>
+                  <th>Test cases</th>
+                </tr>
+              </thead>
+              <tbody></tbody>
+            </table>
+          </article>
+          <div class="validation-footer">
+            <span id="validation-updated" class="validation-timestamp"></span>
+            <a
+              id="validation-pdf"
+              class="validation-link hidden"
+              href="#"
+              target="_blank"
+              rel="noopener noreferrer"
+            ></a>
           </div>
         </section>
       </section>
