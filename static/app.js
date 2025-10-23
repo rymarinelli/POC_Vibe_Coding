@@ -29,6 +29,18 @@ const defaultPreviewMessage = previewMessage.textContent;
 const defaultValidationMessage = validationEmpty ? validationEmpty.textContent : "";
 const defaultPythonMessage = pythonEmpty ? pythonEmpty.textContent : "";
 
+const RISK_RANK = {
+  low: 0,
+  medium: 1,
+  high: 2,
+  critical: 3,
+};
+
+const UML_COLUMNS = ["actor", "interface", "service", "data", "external"];
+
+let currentUmlModel = null;
+let activeUmlNodeId = null;
+
 function clearChildren(node) {
   if (!node) {
     return;
@@ -587,6 +599,681 @@ function renderValidationAssets(validation) {
   }
 }
 
+function normaliseRisk(value) {
+  if (!value) {
+    return "medium";
+  }
+
+  const lowered = String(value).toLowerCase();
+  if (Object.prototype.hasOwnProperty.call(RISK_RANK, lowered)) {
+    return lowered;
+  }
+
+  if (lowered === "moderate" || lowered === "medium") {
+    return "medium";
+  }
+  if (lowered === "elevated" || lowered === "severe") {
+    return "high";
+  }
+  if (lowered === "blocker" || lowered === "critical") {
+    return "critical";
+  }
+
+  return "medium";
+}
+
+function capitalise(text) {
+  if (!text) {
+    return "";
+  }
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function setUmlState(text, modifier) {
+  if (!umlState) {
+    return;
+  }
+
+  umlState.textContent = text;
+  umlState.classList.remove("muted", "success", "warning");
+  if (modifier) {
+    umlState.classList.add(modifier);
+  } else {
+    umlState.classList.add("muted");
+  }
+}
+
+function prepareUmlPanel() {
+  if (!umlDiagram) {
+    return;
+  }
+
+  currentUmlModel = null;
+  activeUmlNodeId = null;
+  clearChildren(umlDiagram);
+  if (umlEmpty) {
+    umlEmpty.textContent = "Analysing prompt to build the architecture map…";
+    umlEmpty.classList.remove("hidden");
+  }
+  if (umlDetails) {
+    umlDetails.classList.add("hidden");
+  }
+  if (umlDetailsNotes) {
+    clearChildren(umlDetailsNotes);
+  }
+  renderUmlInsights({ insights: [] });
+  setUmlState("Analysing…", "warning");
+}
+
+function showUmlError(message) {
+  if (!umlDiagram) {
+    return;
+  }
+
+  currentUmlModel = null;
+  activeUmlNodeId = null;
+  clearChildren(umlDiagram);
+  if (umlEmpty) {
+    umlEmpty.textContent = message || "Architecture map unavailable.";
+    umlEmpty.classList.remove("hidden");
+  }
+  if (umlDetails) {
+    umlDetails.classList.add("hidden");
+  }
+  if (umlDetailsNotes) {
+    clearChildren(umlDetailsNotes);
+  }
+  renderUmlInsights({ insights: [] });
+  setUmlState("Map unavailable", "warning");
+}
+
+function renderUmlInsights(model) {
+  if (!umlInsights) {
+    return;
+  }
+
+  clearChildren(umlInsights);
+  const insights = (model && Array.isArray(model.insights) && model.insights.filter(Boolean)) || [];
+  if (!insights.length) {
+    const item = document.createElement("li");
+    item.className = "empty";
+    item.textContent = "No elevated risks detected yet.";
+    umlInsights.appendChild(item);
+    return;
+  }
+
+  insights.forEach((insight) => {
+    const item = document.createElement("li");
+    item.textContent = insight;
+    umlInsights.appendChild(item);
+  });
+}
+
+function applyUmlHighlight(nodeId) {
+  if (!umlDiagram) {
+    return;
+  }
+
+  const nodes = umlDiagram.querySelectorAll(".uml-node");
+  nodes.forEach((element) => {
+    element.classList.toggle("active", Boolean(nodeId) && element.dataset.nodeId === nodeId);
+  });
+
+  const edges = umlDiagram.querySelectorAll(".uml-edge");
+  edges.forEach((edge) => {
+    const connected =
+      nodeId && (edge.dataset.source === nodeId || edge.dataset.target === nodeId);
+    edge.classList.toggle("active", Boolean(connected));
+  });
+}
+
+function showUmlDetails(node) {
+  if (!umlDetails) {
+    return;
+  }
+
+  if (!node) {
+    umlDetails.classList.add("hidden");
+    return;
+  }
+
+  umlDetails.classList.remove("hidden");
+  if (umlDetailsTitle) {
+    umlDetailsTitle.textContent = node.label;
+  }
+  if (umlDetailsRisk) {
+    umlDetailsRisk.textContent = `${capitalise(node.risk)} risk component`;
+  }
+  if (umlDetailsDescription) {
+    umlDetailsDescription.textContent = node.description || "No additional description provided.";
+  }
+  if (umlDetailsNotes) {
+    clearChildren(umlDetailsNotes);
+    if (Array.isArray(node.notes) && node.notes.length) {
+      node.notes.forEach((note) => {
+        const item = document.createElement("li");
+        item.textContent = note;
+        umlDetailsNotes.appendChild(item);
+      });
+    } else {
+      const item = document.createElement("li");
+      item.textContent = "No specific risk annotations logged.";
+      umlDetailsNotes.appendChild(item);
+    }
+  }
+}
+
+function renderUmlDiagram(model) {
+  if (!umlDiagram) {
+    return;
+  }
+
+  currentUmlModel = model;
+  activeUmlNodeId = null;
+  clearChildren(umlDiagram);
+
+  if (!model || !Array.isArray(model.nodes) || !model.nodes.length) {
+    if (umlEmpty) {
+      umlEmpty.textContent = "No architectural components detected for this prompt.";
+      umlEmpty.classList.remove("hidden");
+    }
+    renderUmlInsights(model);
+    showUmlDetails(null);
+    setUmlState("Map unavailable", "muted");
+    return;
+  }
+
+  if (umlEmpty) {
+    umlEmpty.classList.add("hidden");
+  }
+
+  const bounds = umlDiagram.getBoundingClientRect();
+  const width = Math.max(bounds.width, 720);
+  const height = Math.max(bounds.height, 360);
+  umlDiagram.setAttribute("viewBox", `0 0 ${width} ${height}`);
+
+  const columns = new Map();
+  model.nodes.forEach((node) => {
+    const column = UML_COLUMNS.includes(node.type) ? node.type : "service";
+    if (!columns.has(column)) {
+      columns.set(column, []);
+    }
+    columns.get(column).push(node);
+  });
+
+  const activeColumns = UML_COLUMNS.filter((column) => columns.has(column));
+  const columnCount = activeColumns.length || 1;
+
+  activeColumns.forEach((column, index) => {
+    const columnNodes = columns.get(column) || [];
+    const x = Math.round(((index + 1) * width) / (columnCount + 1));
+    const step = height / (columnNodes.length + 1);
+    columnNodes.forEach((node, position) => {
+      const y = Math.round(step * (position + 1));
+      node.position = { x, y };
+    });
+  });
+
+  const namespace = "http://www.w3.org/2000/svg";
+  const nodeById = new Map(model.nodes.map((node) => [node.id, node]));
+
+  model.edges.forEach((edge) => {
+    const source = nodeById.get(edge.source);
+    const target = nodeById.get(edge.target);
+    if (!source || !target || !source.position || !target.position) {
+      return;
+    }
+
+    const path = document.createElementNS(namespace, "path");
+    const midX = (source.position.x + target.position.x) / 2;
+    const d = `M${source.position.x} ${source.position.y} C ${midX} ${source.position.y}, ${midX} ${target.position.y}, ${target.position.x} ${target.position.y}`;
+    path.setAttribute("d", d);
+    path.classList.add("uml-edge");
+    path.dataset.source = source.id;
+    path.dataset.target = target.id;
+    umlDiagram.appendChild(path);
+  });
+
+  model.nodes.forEach((node) => {
+    if (!node.position) {
+      return;
+    }
+
+    const group = document.createElementNS(namespace, "g");
+    group.classList.add("uml-node", `risk-${node.risk}`);
+    group.dataset.nodeId = node.id;
+    group.setAttribute("transform", `translate(${node.position.x} ${node.position.y})`);
+    group.setAttribute("tabindex", "0");
+
+    const rect = document.createElementNS(namespace, "rect");
+    group.appendChild(rect);
+
+    const label = document.createElementNS(namespace, "text");
+    label.textContent = node.label;
+    label.setAttribute("y", "-6");
+    group.appendChild(label);
+
+    const riskLabel = document.createElementNS(namespace, "text");
+    riskLabel.textContent = `${capitalise(node.risk)} risk`;
+    riskLabel.setAttribute("y", "16");
+    riskLabel.classList.add("uml-risk-label");
+    group.appendChild(riskLabel);
+
+    group.addEventListener("mouseenter", () => {
+      applyUmlHighlight(node.id);
+    });
+    group.addEventListener("mouseleave", () => {
+      applyUmlHighlight(activeUmlNodeId);
+    });
+    group.addEventListener("click", () => {
+      activeUmlNodeId = node.id;
+      applyUmlHighlight(node.id);
+      showUmlDetails(node);
+      setUmlState(`Focused on ${node.label}`, node.risk === "high" || node.risk === "critical" ? "warning" : "success");
+    });
+    group.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" || event.key === " ") {
+        event.preventDefault();
+        activeUmlNodeId = node.id;
+        applyUmlHighlight(node.id);
+        showUmlDetails(node);
+        setUmlState(`Focused on ${node.label}`, node.risk === "high" || node.risk === "critical" ? "warning" : "success");
+      }
+    });
+
+    umlDiagram.appendChild(group);
+  });
+
+  renderUmlInsights(model);
+
+  const sorted = [...model.nodes].sort((a, b) => RISK_RANK[b.risk] - RISK_RANK[a.risk]);
+  const initialNode = sorted[0];
+  if (initialNode) {
+    activeUmlNodeId = initialNode.id;
+    applyUmlHighlight(initialNode.id);
+    showUmlDetails(initialNode);
+    setUmlState("Risk map ready", initialNode.risk === "high" || initialNode.risk === "critical" ? "warning" : "success");
+  } else {
+    showUmlDetails(null);
+    setUmlState("Risk map ready", "success");
+  }
+}
+
+function deriveUmlModel(resultText, validation) {
+  const text = (resultText || "").toLowerCase();
+  const nodeMap = new Map();
+  const edges = [];
+  const edgeSet = new Set();
+  const insightSet = new Set();
+
+  function recordInsight(message) {
+    if (message) {
+      insightSet.add(message);
+    }
+  }
+
+  function ensureNode(id, label, type, risk, description, note) {
+    if (!id) {
+      return null;
+    }
+
+    const normalisedRisk = normaliseRisk(risk);
+    let node = nodeMap.get(id);
+    if (!node) {
+      node = {
+        id,
+        label: label || id,
+        type: UML_COLUMNS.includes(type) ? type : "service",
+        risk: normalisedRisk,
+        description: description || "",
+        notes: [],
+      };
+      nodeMap.set(id, node);
+    } else {
+      if (type && UML_COLUMNS.includes(type) && node.type !== type) {
+        node.type = type;
+      }
+      if (RISK_RANK[normalisedRisk] > RISK_RANK[node.risk]) {
+        node.risk = normalisedRisk;
+      }
+      if (description && !node.description) {
+        node.description = description;
+      }
+    }
+
+    if (note) {
+      node.notes.push(note);
+    }
+
+    return node;
+  }
+
+  function updateNodeRisk(node, risk, note, insight) {
+    if (!node) {
+      return;
+    }
+
+    const normalisedRisk = normaliseRisk(risk);
+    if (RISK_RANK[normalisedRisk] > RISK_RANK[node.risk]) {
+      node.risk = normalisedRisk;
+    }
+    if (note) {
+      node.notes.push(note);
+    }
+    if (insight) {
+      recordInsight(insight);
+    }
+  }
+
+  function link(from, to) {
+    if (!from || !to || !nodeMap.has(from) || !nodeMap.has(to)) {
+      return;
+    }
+    const key = `${from}->${to}`;
+    if (edgeSet.has(key)) {
+      return;
+    }
+    edges.push({ source: from, target: to });
+    edgeSet.add(key);
+  }
+
+  const userNode = ensureNode(
+    "actor-user",
+    "Primary User",
+    "actor",
+    "low",
+    "Representative end user interacting with the experience.",
+    "Initiates the main user journeys."
+  );
+  const uiNode = ensureNode(
+    "ui-layer",
+    "User Interface",
+    "interface",
+    "medium",
+    "Presentation layer capturing intent and surfacing content."
+  );
+  const serviceNode = ensureNode(
+    "service-core",
+    "Application Service",
+    "service",
+    "medium",
+    "Business logic, domain orchestration, and APIs."
+  );
+  const dataNode = ensureNode(
+    "data-store",
+    "Data Store",
+    "data",
+    "medium",
+    "Persistent storage, databases, or durable state."
+  );
+
+  if (userNode && uiNode) {
+    link(userNode.id, uiNode.id);
+  }
+  if (uiNode && serviceNode) {
+    link(uiNode.id, serviceNode.id);
+  }
+  if (serviceNode && dataNode) {
+    link(serviceNode.id, dataNode.id);
+  }
+
+  if (/(admin|backoffice|moderator)/.test(text)) {
+    updateNodeRisk(
+      serviceNode,
+      "high",
+      "Administrative tooling increases blast radius.",
+      "Administrative workflows surfaced—review role-based access controls."
+    );
+  }
+
+  if (/(auth|oauth|login|password|session|sso)/.test(text)) {
+    const identityNode = ensureNode(
+      "identity",
+      "Identity & Access",
+      "service",
+      "high",
+      "Authentication and authorisation flows.",
+      "Prompt references authentication or session handling."
+    );
+    if (uiNode && identityNode) {
+      link(uiNode.id, identityNode.id);
+    }
+    if (identityNode && serviceNode) {
+      link(identityNode.id, serviceNode.id);
+    }
+    updateNodeRisk(
+      identityNode,
+      "high",
+      null,
+      "Authentication surface flagged for enhanced hardening."
+    );
+  }
+
+  if (/(payment|billing|checkout|stripe|paypal|invoice)/.test(text)) {
+    const paymentNode = ensureNode(
+      "payments",
+      "Payments Gateway",
+      "external",
+      "critical",
+      "Processes card data and monetary transactions.",
+      "Payment workflow detected in the specification."
+    );
+    if (serviceNode && paymentNode) {
+      link(serviceNode.id, paymentNode.id);
+    }
+    updateNodeRisk(
+      paymentNode,
+      "critical",
+      null,
+      "Payments integration demands PCI-aligned safeguards."
+    );
+    updateNodeRisk(
+      serviceNode,
+      "high",
+      "Core service mediates payment state transitions.",
+      null
+    );
+  }
+
+  if (/(file upload|upload|attachments|media library|images|s3|blob storage)/.test(text)) {
+    const storageNode = ensureNode(
+      "object-storage",
+      "Object Storage",
+      "data",
+      "high",
+      "Stores user-generated files and binary assets.",
+      "Prompt references file handling or uploads."
+    );
+    if (serviceNode && storageNode) {
+      link(serviceNode.id, storageNode.id);
+    }
+    updateNodeRisk(
+      storageNode,
+      "high",
+      null,
+      "File handling introduces elevated sanitisation requirements."
+    );
+  }
+
+  if (/(analytics|reporting|dashboard|metrics)/.test(text)) {
+    const analyticsNode = ensureNode(
+      "analytics",
+      "Analytics Service",
+      "external",
+      "medium",
+      "Collects telemetry and aggregates behavioural insights."
+    );
+    if (serviceNode && analyticsNode) {
+      link(serviceNode.id, analyticsNode.id);
+    }
+    recordInsight("Analytics pipelines detected—verify telemetry retention policies.");
+  }
+
+  if (/(queue|worker|background job|async|celery|kafka)/.test(text)) {
+    const workerNode = ensureNode(
+      "workers",
+      "Background Workers",
+      "service",
+      "medium",
+      "Asynchronous processing for scheduled or heavy workloads."
+    );
+    if (serviceNode && workerNode) {
+      link(serviceNode.id, workerNode.id);
+    }
+    if (workerNode && dataNode) {
+      link(workerNode.id, dataNode.id);
+    }
+  }
+
+  if (/(third[- ]party|external api|webhook|slack|twilio|integration)/.test(text)) {
+    const integrationNode = ensureNode(
+      "integrations",
+      "Third-party Integrations",
+      "external",
+      "medium",
+      "Outbound integrations with partner APIs or webhooks."
+    );
+    if (serviceNode && integrationNode) {
+      link(serviceNode.id, integrationNode.id);
+    }
+    recordInsight("Third-party integrations detected—audit outbound allow lists and API keys.");
+  }
+
+  if (/(pii|gdpr|hipaa|personal data|sensitive data|encryption|compliance)/.test(text)) {
+    updateNodeRisk(
+      dataNode,
+      "high",
+      "Prompt mentions sensitive or regulated data handling.",
+      "Sensitive data storage flagged—enforce encryption and strict access controls."
+    );
+  }
+
+  if (/(cache|redis|memory store)/.test(text)) {
+    const cacheNode = ensureNode(
+      "cache",
+      "Caching Layer",
+      "data",
+      "medium",
+      "Accelerates reads and session validation via in-memory storage.",
+      "Prompt references caching or session storage."
+    );
+    if (serviceNode && cacheNode) {
+      link(serviceNode.id, cacheNode.id);
+    }
+  }
+
+  if (/(mobile|ios|android|react native)/.test(text)) {
+    const mobileNode = ensureNode(
+      "mobile",
+      "Mobile Client",
+      "interface",
+      "medium",
+      "Native or hybrid mobile touchpoint for the experience."
+    );
+    if (userNode && mobileNode) {
+      link(userNode.id, mobileNode.id);
+    }
+    if (mobileNode && serviceNode) {
+      link(mobileNode.id, serviceNode.id);
+    }
+  }
+
+  if (/(ai |machine learning|ml model|llm|openai|hugging face)/.test(text)) {
+    const aiNode = ensureNode(
+      "ml-service",
+      "AI/ML Service",
+      "external",
+      "high",
+      "Invokes machine learning models or generative AI endpoints.",
+      "Prompt references AI-assisted features."
+    );
+    if (serviceNode && aiNode) {
+      link(serviceNode.id, aiNode.id);
+    }
+    updateNodeRisk(
+      aiNode,
+      "high",
+      null,
+      "AI/ML integration requires review for prompt injection and data leakage."
+    );
+  }
+
+  if (validation && validation.summary) {
+    recordInsight(validation.summary);
+  }
+
+  if (validation && Array.isArray(validation.requirements)) {
+    validation.requirements.forEach((requirement) => {
+      const descriptor = `${requirement.description || ""} ${requirement.type || ""}`.toLowerCase();
+      const priority = String(requirement.priority || "").toLowerCase();
+      const note = requirement.description || requirement.id || "Key requirement";
+      const isHighPriority = priority.includes("high") || priority.includes("must") || priority.includes("p1");
+      const mentionsSecurity = /(security|auth|encryption|compliance|audit|secret|token)/.test(descriptor);
+      const mentionsData = /(data|pii|privacy|gdpr|storage|database|record)/.test(descriptor);
+      const mentionsPayments = /(payment|billing|checkout|invoice)/.test(descriptor);
+
+      if (mentionsSecurity || mentionsData || mentionsPayments || isHighPriority) {
+        if (/(auth|identity|login|session)/.test(descriptor)) {
+          const identityNode = ensureNode("identity", "Identity & Access", "service", "high");
+          updateNodeRisk(
+            identityNode,
+            "high",
+            note,
+            `Requirement ${requirement.id || ""} emphasises identity controls.`
+          );
+          if (uiNode && identityNode) {
+            link(uiNode.id, identityNode.id);
+          }
+          if (identityNode && serviceNode) {
+            link(identityNode.id, serviceNode.id);
+          }
+        } else if (mentionsPayments) {
+          const paymentNode = ensureNode("payments", "Payments Gateway", "external", "critical");
+          updateNodeRisk(
+            paymentNode,
+            "critical",
+            note,
+            `Requirement ${requirement.id || ""} escalates payment handling risk.`
+          );
+          if (serviceNode && paymentNode) {
+            link(serviceNode.id, paymentNode.id);
+          }
+        } else if (mentionsData) {
+          updateNodeRisk(
+            dataNode,
+            "high",
+            note,
+            `Requirement ${requirement.id || ""} highlights sensitive data obligations.`
+          );
+        } else if (serviceNode) {
+          updateNodeRisk(
+            serviceNode,
+            "high",
+            note,
+            `Requirement ${requirement.id || ""} requires hardened business logic.`
+          );
+        }
+      }
+    });
+  }
+
+  const nodes = Array.from(nodeMap.values()).map((node) => ({
+    ...node,
+    description: node.description || `No additional description recorded for ${node.label}.`,
+  }));
+
+  return {
+    nodes,
+    edges,
+    insights: Array.from(insightSet),
+  };
+}
+
+function renderUmlMap(resultText, validation) {
+  const model = deriveUmlModel(resultText, validation);
+  renderUmlDiagram(model);
+}
+
 function clearPreviewFrame() {
   previewFrame.removeAttribute("srcdoc");
   previewFrame.src = "about:blank";
@@ -763,3 +1450,4 @@ if (validationSelect) {
 // Initialize mode label on load
 resetPythonPanel();
 setModeLabels(securityFilter.checked);
+renderUmlInsights({ insights: [] });
