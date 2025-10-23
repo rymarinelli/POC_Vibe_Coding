@@ -68,6 +68,26 @@
           deterministic stub is used.
         </p>
       </section>
+      <section class="panel python-panel">
+        <div class="output-header">
+          <h2>Python analysis</h2>
+          <div id="python-state" class="preview-pill muted">No Python detected</div>
+        </div>
+        <p id="python-empty" class="python-empty">
+          Generated Python snippets are executed inside a restricted sandbox and scanned with Semgrep before
+          the response is returned.
+        </p>
+        <div id="python-content" class="python-content hidden">
+          <article class="python-section">
+            <h3>Sandbox execution</h3>
+            <div id="python-sandbox" class="python-sandbox"></div>
+          </article>
+          <article class="python-section">
+            <h3>Semgrep findings</h3>
+            <ul id="python-semgrep" class="python-semgrep"></ul>
+          </article>
+        </div>
+      </section>
       <section class="panel validation-panel">
         <div class="output-header">
           <h2>Validation assets</h2>

@@ -281,8 +281,9 @@
             return;
           }
           setStatus('Reloading sandbox…');
-          logs.innerHTML = '';
-          loadSandbox();
+          logs.textContent = '';
+          start = performance.now();
+          frame.srcdoc = srcdoc;
         });
 
         window.addEventListener('message', (event) => {
