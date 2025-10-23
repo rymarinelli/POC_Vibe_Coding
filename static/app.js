@@ -1289,31 +1289,8 @@ function setPreviewState(text, modifier) {
   }
 }
 
-function updatePreview(previewHtml, source, message, previewUrl) {
-  if (previewUrl) {
-    previewFrame.removeAttribute("srcdoc");
-    previewFrame.src = previewUrl;
-    const baseMessage =
-      source === "local_stub"
-        ? "Showing deterministic fallback stub preview in the sandbox."
-        : "Preview extracted from model response and rendered in the sandbox.";
-    previewMessage.textContent = `${baseMessage} `;
-    const link = document.createElement("a");
-    link.href = previewUrl;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    link.textContent = "Open sandbox";
-    previewMessage.appendChild(link);
-    previewMessage.append(".");
-    setPreviewState(
-      source === "local_stub" ? "Stub sandbox" : "Model sandbox",
-      source === "local_stub" ? "warning" : "success"
-    );
-    return;
-  }
-
+function updatePreview(previewHtml, source, message) {
   if (previewHtml) {
-    previewFrame.src = "about:blank";
     previewFrame.srcdoc = previewHtml;
     previewMessage.textContent =
       source === "local_stub"
@@ -1326,7 +1303,7 @@ function updatePreview(previewHtml, source, message, previewUrl) {
     return;
   }
 
-  clearPreviewFrame();
+  previewFrame.srcdoc = "";
   previewMessage.textContent =
     message || "Preview unavailable. The response did not contain renderable HTML.";
   const stateText = message ? "Preview error" : "Preview unavailable";
@@ -1351,7 +1328,6 @@ generatorForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const prompt = promptInput.value.trim();
   const secure = securityFilter.checked;
-  const validationMode = validationSelect ? validationSelect.value : "none";
 
   if (!prompt) {
     output.textContent = "Please describe the application you would like to generate.";
@@ -1362,15 +1338,13 @@ generatorForm.addEventListener("submit", async (event) => {
   output.textContent = "Generating application...";
   previewMessage.textContent = defaultPreviewMessage;
   setPreviewState("Rendering…", "muted");
-  clearPreviewFrame();
-  prepareValidationPanel(validationMode);
-  preparePythonPanel();
+  previewFrame.srcdoc = "";
 
   try {
     const response = await fetch("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt, secure, validation: validationMode }),
+      body: JSON.stringify({ prompt, secure }),
     });
 
     const payload = await response.json();
@@ -1387,67 +1361,12 @@ generatorForm.addEventListener("submit", async (event) => {
     }
 
     output.textContent = message;
-    const previewUrl = payload.sandbox_url || payload.preview_url;
-    updatePreview(payload.preview, payload.source, null, previewUrl);
-    renderValidationAssets(payload.validation);
-    renderPythonAnalysis(payload.python);
+    updatePreview(payload.preview, payload.source);
   } catch (error) {
     output.textContent = `Generation failed: ${error.message}`;
     updatePreview(null, null, "Rendering skipped because generation failed.");
-    if (validationMode !== "none") {
-      setValidationState("Validation failed", "warning");
-      if (validationEmpty) {
-        validationEmpty.textContent =
-          "Validation outputs are unavailable because generation failed.";
-        validationEmpty.classList.remove("hidden");
-      }
-      clearValidationOutput();
-    } else {
-      prepareValidationPanel("none");
-    }
-
-    if (pythonEmpty && pythonContent) {
-      clearPythonAnalysis();
-      pythonContent.classList.add("hidden");
-      pythonEmpty.classList.remove("hidden");
-      pythonEmpty.textContent = "Python analysis skipped because generation failed.";
-    }
-    setPythonState("Python analysis unavailable", "warning");
   }
 });
 
-if (validationSelect) {
-  validationSelect.addEventListener("change", (event) => {
-    const mode = event.target.value;
-    if (mode === "none") {
-      prepareValidationPanel("none");
-      return;
-    }
-
-    clearValidationOutput();
-    if (validationEmpty && validationContent) {
-      validationEmpty.textContent = "Submit the form to generate validation artefacts.";
-      validationEmpty.classList.remove("hidden");
-      validationContent.classList.add("hidden");
-    }
-    setValidationState("Validation pending", "muted");
-  });
-
-  const initialMode = validationSelect.value;
-  if (initialMode === "none") {
-    prepareValidationPanel("none");
-  } else {
-    clearValidationOutput();
-    if (validationEmpty && validationContent) {
-      validationEmpty.textContent = "Submit the form to generate validation artefacts.";
-      validationEmpty.classList.remove("hidden");
-      validationContent.classList.add("hidden");
-    }
-    setValidationState("Validation pending", "muted");
-  }
-}
-
 // Initialize mode label on load
-resetPythonPanel();
 setModeLabels(securityFilter.checked);
-renderUmlInsights({ insights: [] });

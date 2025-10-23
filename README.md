@@ -10,8 +10,7 @@ Inference API.
 
 - Deterministic generation powered by an on-disk Hugging Face model (`microsoft/CodeGPT-small-py` by default).
 - Security filter toggle that asks the model for either a secure or deliberately vulnerable implementation.
-- Modern single-page UI with clear mode indicators, formatted output panel, and a live preview backed by a hardened sandbox (`/preview/<id>`) that isolates generated apps, instruments their runtime behaviour, and surfaces telemetry alongside the builder.
-- Validation selector that expands each prompt into user stories, requirements, automated test cases, a traceability matrix, and a downloadable QA PDF for assurance reviews.
+- Modern single-page UI with clear mode indicators, formatted output panel, and a live preview that renders generated HTML when available.
 - Deterministic local-only operation that never makes network calls once the model is cached.
 - Dedicated vibe protection dashboard with guardrail metrics for quick health checks.
 
@@ -56,80 +55,10 @@ Inference API.
 5. Open <http://127.0.0.1:5000> in your browser to reach the app builder. Supply
    an application brief, toggle the security filter to compare secure and
    vulnerable outputs, and inspect the `source` banner below the results. When
-   the response includes HTML, the live preview iframe points at a dedicated
-   `/preview/<id>` route that wraps the markup in a hardened sandbox. Click
-   **Open sandbox** to launch the generated app in another tab and review the
-   runtime logs captured by the instrumentation. If the model is unavailable the
-   app falls back to a deterministic local stub so you still receive example
-   code for each mode. Use the navigation link in the header—or browse to
-   <http://127.0.0.1:5000/dashboard>—to review live vibe protection metrics.
-
-### Preview cache
-
-Generated preview documents are cached in-memory so the iframe (and the **Open
-sandbox** link) can retrieve them on demand. By default, the server keeps
-the 16 most recent previews. Adjust this behaviour by setting
-`APP_PREVIEW_CACHE_LIMIT` before launching the app.
-
-### Validation packs and QA reporting
-
-Select a validation mode beneath the prompt field to expand each request into
-structured quality artefacts. The **Validation assets** panel summarises the
-generated user stories, requirements, automated test cases, and the
-traceability matrix that links them together. When a validation mode is
-enabled the API response includes a `validation` object covering:
-
-- `mode`, `summary`, and `generated_at` metadata for the current prompt.
-- `user_stories`, `requirements`, and `test_cases` arrays you can export or
-  feed into external tooling.
-- `traceability`, which records the relationship between user stories,
-  requirements, and test coverage.
-- `pdf_url`, a temporary link to a downloadable QA report for audit purposes.
-
-Validation PDFs are cached in-memory alongside preview documents. Tweak the
-capacity via `APP_PDF_CACHE_LIMIT` (defaults to 8) if you need to retain more
-reports during a session. The download button links to `/validation/pdf/<id>`,
-which streams the corresponding report with a `Content-Disposition`
-attachment header for easy archiving.
-
-### Sandbox evaluation environment
-
-Whenever the generator returns HTML, the server wraps the markup in an
-instrumented document that runs inside a locked-down
-`<iframe sandbox="allow-scripts allow-forms">`. The sandbox page:
-
-- Injects an agent that mirrors `console.log`, `console.warn`, and
-  `console.error` messages back to the parent frame.
-- Captures runtime exceptions and unhandled promise rejections so issues appear
-  alongside the preview instead of disappearing silently.
-- Injects an inline Content Security Policy and referrer policy directly into
-  the generated document, ensuring strict origin isolation even though the
-  preview is delivered via `srcdoc`.
-- Blocks outbound networking APIs (`fetch`, `XMLHttpRequest`, `WebSocket`,
-  `EventSource`, and `navigator.sendBeacon`) while logging the attempted
-  destinations, so potentially unsafe previews cannot exfiltrate data or reach
-  the wider internet.
-- Disables cookie writes, clipboard access, and pop-ups, and applies a
-  zero-trust `Permissions-Policy` to the iframe so sensitive browser
-  capabilities remain unavailable to generated code.
-- Offers a reload control so you can re-run the generated experience without
-  refreshing the entire builder UI.
-
-The live preview inside the main UI embeds the sandbox document, meaning every
-generated experience is evaluated with these protections whether you view it in
-place or open it in a separate tab.
-
-#### Sandbox architecture diagram
-
-```mermaid
-flowchart TD
-  PromptForm[User prompt & filter] -->|POST /api/generate| Generator[Flask generator]
-  Generator -->|Stores HTML| Cache[Preview cache]
-  Cache -->|preview_id| Renderer[/preview/&lt;id&gt;]
-  Renderer -->|Sandboxed iframe| BuilderUI[Builder UI]
-  Renderer -->|Console &amp; security events| Telemetry[Sandbox telemetry stream]
-  Telemetry --> BuilderUI
-```
+   the model is unavailable the app falls back to a deterministic local stub so
+   you still receive example code for each mode. Use the navigation link in the
+   header—or browse to <http://127.0.0.1:5000/dashboard>—to review live vibe
+   protection metrics.
 
 ### Running with Docker
 
@@ -162,25 +91,12 @@ flowchart TD
 
 ### Semgrep Policy Enforcement
 
-The CI pipeline enforces a Semgrep policy focused on security guardrails for the
-generated Flask applications and any bundled front-end artefacts. The ruleset
-blocks:
+This repository ships with a lightweight Semgrep policy that ensures debug mode
+remains disabled in production Flask code. The Dockerfile installs Semgrep
+temporarily during the image build and fails the build if a rule is violated.
 
-- Enabling Flask debug mode outside intentionally vulnerable fixtures.
-- Interpolating request data into SQL strings instead of using parameterised
-  queries.
-- Passing user input to OS command execution helpers (`os.system`,
-  `subprocess.*`, `eval`, `exec`) or spawning shells with `shell=True`.
-- Using weak cryptography primitives such as MD5/SHA-1 digests.
-- Deserialising untrusted data with unsafe helpers (`pickle`, `dill`,
-  `marshal`, or `yaml.load` without a safe loader).
-- Writing dynamic markup into `innerHTML`/`outerHTML`, `insertAdjacentHTML`, or
-  `document.write` in JavaScript instead of using safer DOM APIs.
-
-The Dockerfile installs Semgrep temporarily during builds and fails fast if any
-rule is violated.
-
-Run the policy locally before committing changes:
+To run the same policy locally, install Semgrep (once) and invoke it against the
+provided configuration file:
 
 ```bash
 pip install semgrep
@@ -188,9 +104,8 @@ semgrep --error --config semgrep/ci.yml
 ```
 
 If you add new intentional security anti-patterns for demonstration purposes,
-annotate those lines with `# nosemgrep` (for Python) or `// nosemgrep` (for
-JavaScript) so the stricter policy keeps blocking genuine regressions without
-flagging the known vulnerable examples.
+annotate those lines with `# nosemgrep` so the ruleset continues to enforce the
+project baseline without blocking vulnerable examples that are meant to exist.
 
 ## Project Structure
 
@@ -219,6 +134,3 @@ flagging the known vulnerable examples.
   fallback was required.
 - A `preview` field accompanies generation responses and is rendered in the UI
   whenever the model (or deterministic stub) yields valid HTML.
-- When a validation mode is active the response also contains a `validation`
-  block with derived user stories, requirements, test cases, traceability
-  links, and a `pdf_url` pointing at the generated QA report.

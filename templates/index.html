@@ -7,34 +7,26 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
   </head>
   <body>
-    <div class="page-backdrop" aria-hidden="true"></div>
     <nav class="top-nav">
-      <div class="nav-branding">
-        <span class="brand">Prompted App Builder</span>
-        <span class="nav-subtitle">Prototype applications with built-in guardrails</span>
-      </div>
+      <span class="brand">Prompted App Builder</span>
       <a class="nav-link" href="{{ url_for('dashboard') }}">Vibe protection dashboard</a>
     </nav>
-    <header class="hero">
-      <div class="hero-content">
-        <p class="hero-eyebrow">Professional prompt workspace</p>
-        <h1 class="hero-title">Design resilient experiences with production polish</h1>
-        <p class="hero-copy">
-          Craft prompts, explore generated previews, and review validation artefacts in a single cohesive
-          workspace. The interface adapts to your security posture while visualising architectural risk at a
-          glance.
+    <main class="layout">
+      <section class="panel">
+        <h1>Prompted App Builder</h1>
+        <p>
+          Provide a specification for the application you want to see. Enable the
+          security filter to request a hardened implementation, or disable it to
+          intentionally surface insecure patterns for educational analysis. The
+          backend uses a Hugging Face model geared toward application generation.
         </p>
-      </div>
-    </header>
-    <main class="app-shell">
-      <section class="workspace-grid">
-        <section class="panel generator-panel">
-          <h2 class="panel-title">Prompt configuration</h2>
-          <p class="panel-description">
-            Provide a specification for the application you want to see. Enable the security filter to request a
-            hardened implementation, or disable it to intentionally surface insecure patterns for educational
-            analysis. The backend uses a Hugging Face model geared toward application generation.
-          </p>
+        <form id="generator-form" class="generator-form">
+          <label class="input-label" for="prompt-input">Application brief</label>
+          <textarea
+            id="prompt-input"
+            placeholder="e.g. Build a Flask todo list with user registration and role-based access."
+            required
+          ></textarea>
           <label class="filter-toggle">
             <input type="checkbox" id="security-filter" checked />
             <span class="slider" aria-hidden="true"></span>
@@ -59,79 +51,12 @@
           id="app-preview"
           class="app-preview"
           title="Generated application preview"
-          sandbox="allow-forms allow-scripts"
+          sandbox="allow-forms allow-scripts allow-same-origin"
         ></iframe>
         <p id="preview-message" class="preview-message">
-          Generated applications render inside the sandbox when the response includes HTML or when the
+          Generated applications will appear here when the response includes HTML or when the
           deterministic stub is used.
         </p>
-      </section>
-      <section class="panel python-panel">
-        <div class="output-header">
-          <h2>Python analysis</h2>
-          <div id="python-state" class="preview-pill muted">No Python detected</div>
-        </div>
-        <p id="python-empty" class="python-empty">
-          Generated Python snippets are executed inside a restricted sandbox and scanned with Semgrep before
-          the response is returned.
-        </p>
-        <div id="python-content" class="python-content hidden">
-          <article class="python-section">
-            <h3>Sandbox execution</h3>
-            <div id="python-sandbox" class="python-sandbox"></div>
-          </article>
-          <article class="python-section">
-            <h3>Semgrep findings</h3>
-            <ul id="python-semgrep" class="python-semgrep"></ul>
-          </article>
-        </div>
-      </section>
-      <section class="panel validation-panel">
-        <div class="output-header">
-          <h2>Validation assets</h2>
-          <div id="validation-state" class="preview-pill muted">Validation idle</div>
-        </div>
-        <p id="validation-empty" class="validation-empty">
-          Select a validation mode to produce user stories, requirements, tests, and traceability coverage.
-        </p>
-        <div id="validation-content" class="validation-content hidden">
-          <p id="validation-summary" class="validation-summary"></p>
-          <article class="validation-section">
-            <h3>User stories</h3>
-            <ul id="user-story-list" class="validation-list"></ul>
-          </article>
-          <article class="validation-section">
-            <h3>Requirements</h3>
-            <ul id="requirement-list" class="validation-list"></ul>
-          </article>
-          <article class="validation-section">
-            <h3>Test cases</h3>
-            <div id="test-case-list" class="validation-testcases"></div>
-          </article>
-          <article class="validation-section">
-            <h3>Traceability matrix</h3>
-            <table id="traceability-table" class="traceability-table">
-              <thead>
-                <tr>
-                  <th>User story</th>
-                  <th>Requirement</th>
-                  <th>Test cases</th>
-                </tr>
-              </thead>
-              <tbody></tbody>
-            </table>
-          </article>
-          <div class="validation-footer">
-            <span id="validation-updated" class="validation-timestamp"></span>
-            <a
-              id="validation-pdf"
-              class="validation-link hidden"
-              href="#"
-              target="_blank"
-              rel="noopener noreferrer"
-            ></a>
-          </div>
-        </section>
       </section>
     </main>
     <script src="{{ url_for('static', filename='app.js') }}" defer></script>
