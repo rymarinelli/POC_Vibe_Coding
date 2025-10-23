@@ -3,14 +3,85 @@ from __future__ import annotations
 import html
 import os
 import re
-from datetime import datetime
+from collections import deque
+from dataclasses import dataclass
+from datetime import UTC, datetime
 from functools import lru_cache
 import logging
+import math
+from threading import Lock
+from time import perf_counter
+from typing import Optional
 
 from flask import Flask, jsonify, render_template, request
 
 app = Flask(__name__)
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class GenerationEvent:
+    """Capture metadata about a generation attempt for dashboard analytics."""
+
+    timestamp: datetime
+    secure: bool
+    outcome: str
+    source: Optional[str]
+    latency_ms: float
+    validation_mode: str
+    error: Optional[str] = None
+
+
+class MetricsCollector:
+    """In-memory store for generation events with lightweight aggregation support."""
+
+    def __init__(self, max_events: int = 1000) -> None:
+        self._events: deque[GenerationEvent] = deque(maxlen=max_events)
+        self._lock = Lock()
+
+    def record_event(
+        self,
+        *,
+        secure: bool,
+        outcome: str,
+        source: Optional[str],
+        latency_ms: float,
+        error: Optional[str] = None,
+    ) -> GenerationEvent:
+        validation_mode = "secure" if secure else "vulnerable"
+        event = GenerationEvent(
+            timestamp=datetime.now(UTC),
+            secure=secure,
+            outcome=outcome,
+            source=source,
+            latency_ms=float(latency_ms),
+            validation_mode=validation_mode,
+            error=error,
+        )
+        with self._lock:
+            self._events.append(event)
+
+        log_details = {
+            "outcome": outcome,
+            "validation_mode": validation_mode,
+            "source": source or "unknown",
+            "latency_ms": round(event.latency_ms, 2),
+        }
+        if error:
+            log_details["error"] = error
+        logger.info("generation_event=%s", log_details)
+        return event
+
+    def snapshot(self) -> list[GenerationEvent]:
+        with self._lock:
+            return list(self._events)
+
+    def clear(self) -> None:
+        with self._lock:
+            self._events.clear()
+
+
+metrics_collector = MetricsCollector()
 
 
 LOCAL_MODEL_ID = os.environ.get("APP_LOCAL_MODEL_ID", "microsoft/CodeGPT-small-py")
@@ -411,56 +482,152 @@ def generate():
     prompt = payload.get("prompt", "")
     secure = bool(payload.get("secure", False))
 
+    start_time = perf_counter()
+    source: Optional[str] = None
+
     try:
         content, source, preview = generate_application(prompt, secure)
     except ValueError as error:
+        latency_ms = (perf_counter() - start_time) * 1000
+        metrics_collector.record_event(
+            secure=secure,
+            outcome="blocked",
+            source=source,
+            latency_ms=latency_ms,
+            error=str(error),
+        )
         return jsonify({"error": str(error)}), 400
 
+    latency_ms = (perf_counter() - start_time) * 1000
+    metrics_collector.record_event(
+        secure=secure,
+        outcome="success",
+        source=source,
+        latency_ms=latency_ms,
+    )
+
     return jsonify({"result": content, "secure": secure, "source": source, "preview": preview})
+
+
+def _format_timestamp(value: datetime | None) -> str:
+    if not value:
+        value = datetime.now(UTC)
+    else:
+        value = value.astimezone(UTC)
+    formatted = value.replace(microsecond=0).isoformat()
+    if formatted.endswith("+00:00"):
+        formatted = formatted[:-6] + "Z"
+    return formatted
+
+
+def _percentile(values: list[float], percentile: float) -> float:
+    if not values:
+        return 0.0
+    if len(values) == 1:
+        return values[0]
+    sorted_values = sorted(values)
+    index = (len(sorted_values) - 1) * percentile
+    lower = math.floor(index)
+    upper = math.ceil(index)
+    if lower == upper:
+        return sorted_values[int(index)]
+    fraction = index - lower
+    return sorted_values[lower] + (sorted_values[upper] - sorted_values[lower]) * fraction
+
+
+def _aggregate_totals(events: list[GenerationEvent]) -> dict[str, int]:
+    requests = len(events)
+    secured = sum(1 for event in events if event.secure)
+    blocked = sum(1 for event in events if event.outcome != "success")
+    return {"requests": requests, "secured": secured, "blocked": blocked}
+
+
+def _aggregate_rates(totals: dict[str, int]) -> dict[str, float]:
+    requests = totals.get("requests", 0)
+    if not requests:
+        return {"secure_percentage": 0.0, "block_rate": 0.0}
+    secure_percentage = totals.get("secured", 0) / requests
+    block_rate = totals.get("blocked", 0) / requests
+    return {"secure_percentage": secure_percentage, "block_rate": block_rate}
+
+
+def _aggregate_latency(events: list[GenerationEvent]) -> dict[str, float]:
+    latencies = [event.latency_ms for event in events if event.latency_ms is not None]
+    if not latencies:
+        return {"p50_ms": 0.0, "p95_ms": 0.0}
+    return {
+        "p50_ms": round(_percentile(latencies, 0.5), 2),
+        "p95_ms": round(_percentile(latencies, 0.95), 2),
+    }
+
+
+def _derive_uptime(totals: dict[str, int]) -> float:
+    requests = totals.get("requests", 0)
+    if not requests:
+        return 100.0
+    blocked = totals.get("blocked", 0)
+    uptime = max(0.0, 1.0 - (blocked / requests))
+    return round(uptime * 100, 1)
+
+
+def _build_recent_events(events: list[GenerationEvent]) -> list[dict[str, str]]:
+    recent = []
+    for event in reversed(events[-5:]):
+        description = (
+            f"{event.validation_mode.title()} generation {event.outcome}"
+            f" via {event.source or 'n/a'} in {event.latency_ms:.0f} ms."
+        )
+        if event.error:
+            description = f"Blocked {event.validation_mode} request: {event.error}"
+        severity = "high" if event.outcome != "success" else "info"
+        recent.append(
+            {
+                "timestamp": _format_timestamp(event.timestamp),
+                "description": description,
+                "severity": severity,
+            }
+        )
+    return recent
+
+
+def _derive_insights(
+    totals: dict[str, int], rates: dict[str, float], latency: dict[str, float]
+) -> list[str]:
+    if not totals.get("requests"):
+        return ["No generation activity recorded yet."]
+
+    secure_pct = rates.get("secure_percentage", 0.0) * 100
+    block_pct = rates.get("block_rate", 0.0) * 100
+    return [
+        f"{totals['secured']} of {totals['requests']} requests used secure mode ({secure_pct:.1f}%).",
+        f"Block rate is {block_pct:.1f}% across recent requests.",
+        (
+            "Median latency {median:.0f} ms with p95 at {p95:.0f} ms."
+        ).format(
+            median=latency.get("p50_ms", 0.0),
+            p95=latency.get("p95_ms", 0.0),
+        ),
+    ]
 
 
 def _dashboard_metrics() -> dict[str, object]:
     """Return representative dashboard metrics for the vibe protection system."""
 
-    now = datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+    events = metrics_collector.snapshot()
+    totals = _aggregate_totals(events)
+    rates = _aggregate_rates(totals)
+    latency = _aggregate_latency(events)
+    updated_at = _format_timestamp(events[-1].timestamp if events else None)
+    uptime = _derive_uptime(totals)
+
     return {
-        "totals": {
-            "requests": 482,
-            "secured": 371,
-            "blocked": 28,
-        },
-        "rates": {
-            "secure_percentage": 0.77,
-            "block_rate": 0.058,
-        },
-        "latency": {
-            "p50_ms": 412,
-            "p95_ms": 889,
-        },
-        "updated_at": now,
-        "uptime_percentage": 99.3,
-        "recent_events": [
-            {
-                "timestamp": now,
-                "description": "Security filter prevented reflected XSS payload in vulnerable preview.",
-                "severity": "high",
-            },
-            {
-                "timestamp": now,
-                "description": "Secure build deployed with CSP headers enforced.",
-                "severity": "info",
-            },
-            {
-                "timestamp": now,
-                "description": "Blocked code generation containing raw SQL string formatting.",
-                "severity": "medium",
-            },
-        ],
-        "insights": [
-            "Security filter avoided 28 risky deployments over the last 7 days.",
-            "Average secure-generation latency remains under half a second.",
-            "Investigate repeated SQLi attempts triggering automatic blocking.",
-        ],
+        "totals": totals,
+        "rates": rates,
+        "latency": latency,
+        "updated_at": updated_at,
+        "uptime_percentage": uptime,
+        "recent_events": _build_recent_events(events),
+        "insights": _derive_insights(totals, rates, latency),
     }
 
 
