@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import html
+import json
 import os
 import re
 import secrets
@@ -20,6 +21,20 @@ LOCAL_MODEL_MAX_INPUT_TOKENS = int(os.environ.get("APP_LOCAL_MODEL_MAX_INPUT_TOK
 LOCAL_MODEL_MAX_NEW_TOKENS = int(os.environ.get("APP_LOCAL_MODEL_MAX_NEW_TOKENS", "512"))
 LOCAL_MODEL_LOCAL_ONLY = os.environ.get("APP_LOCAL_MODEL_LOCAL_ONLY", "1") == "1"
 PREVIEW_CACHE_LIMIT = int(os.environ.get("APP_PREVIEW_CACHE_LIMIT", "16"))
+SANDBOX_CSP = (
+    "default-src 'none'; "
+    "style-src 'unsafe-inline'; "
+    "script-src 'unsafe-inline'; "
+    "img-src data:; "
+    "font-src data:; "
+    "frame-src 'self'; "
+    "child-src 'self'; "
+    "frame-ancestors 'self'; "
+    "base-uri 'none'; "
+    "form-action 'none'; "
+    "connect-src 'none'; "
+    "object-src 'none'"
+)
 
 
 _preview_cache: OrderedDict[str, str] = OrderedDict()
@@ -44,6 +59,98 @@ def _resolve_preview_html(preview_id: str) -> str | None:
     """Look up a cached preview by its identifier."""
 
     return _preview_cache.get(preview_id)
+
+
+def _instrument_preview_html(preview_html: str, preview_id: str) -> str:
+    """Append sandbox instrumentation that reports activity to the parent frame."""
+
+    if not preview_html:
+        return ""
+
+    if "data-sandbox-instrumentation" in preview_html:
+        return preview_html
+
+    script = (
+        "<script data-sandbox-instrumentation=\"1\">\n"
+        "(function () {\n"
+        f"  const previewId = {json.dumps(preview_id)};\n"
+        "  function serialise(value) {\n"
+        "    if (value === undefined) {\n"
+        "      return 'undefined';\n"
+        "    }\n"
+        "    if (value === null) {\n"
+        "      return 'null';\n"
+        "    }\n"
+        "    if (typeof value === 'string') {\n"
+        "      return value;\n"
+        "    }\n"
+        "    try {\n"
+        "      const asJson = JSON.stringify(value);\n"
+        "      return typeof asJson === 'undefined' ? String(value) : asJson;\n"
+        "    } catch (error) {\n"
+        "      return String(value);\n"
+        "    }\n"
+        "  }\n"
+        "  function emit(level, message) {\n"
+        "    try {\n"
+        "      window.parent.postMessage({\n"
+        "        type: 'sandbox-log',\n"
+        "        previewId,\n"
+        "        level,\n"
+        "        message,\n"
+        "      }, '*');\n"
+        "    } catch (error) {\n"
+        "      /* Ignore messaging failures caused by navigation. */\n"
+        "    }\n"
+        "  }\n"
+        "  const originalLog = console.log.bind(console);\n"
+        "  console.log = (...args) => {\n"
+        "    originalLog(...args);\n"
+        "    emit('info', args.map(serialise).join(' '));\n"
+        "  };\n"
+        "  const originalWarn = console.warn.bind(console);\n"
+        "  console.warn = (...args) => {\n"
+        "    originalWarn(...args);\n"
+        "    emit('warning', args.map(serialise).join(' '));\n"
+        "  };\n"
+        "  const originalError = console.error.bind(console);\n"
+        "  console.error = (...args) => {\n"
+        "    originalError(...args);\n"
+        "    emit('error', args.map(serialise).join(' '));\n"
+        "  };\n"
+        "  window.addEventListener('error', (event) => {\n"
+        "    if (!event) {\n"
+        "      return;\n"
+        "    }\n"
+        "    const location = event.filename\n"
+        "      ? ` @ ${event.filename}:${event.lineno || 0}`\n"
+        "      : '';\n"
+        "    emit('error', `${event.message || 'Runtime error'}${location}`);\n"
+        "  });\n"
+        "  window.addEventListener('unhandledrejection', (event) => {\n"
+        "    const reason = event && event.reason ? event.reason : 'unknown reason';\n"
+        "    const message = typeof reason === 'string'\n"
+        "      ? reason\n"
+        "      : reason && reason.message\n"
+        "        ? reason.message\n"
+        "        : serialise(reason);\n"
+        "    emit('error', `Unhandled promise rejection: ${message}`);\n"
+        "  });\n"
+        "  emit('info', 'Sandbox instrumentation initialised.');\n"
+        "})();\n"
+        "</script>"
+    )
+
+    body_pattern = re.compile(r"</body\s*>", re.IGNORECASE)
+    html_pattern = re.compile(r"</html\s*>", re.IGNORECASE)
+
+    if body_pattern.search(preview_html):
+        return body_pattern.sub(script + "\n</body>", preview_html, count=1)
+
+    if html_pattern.search(preview_html):
+        return html_pattern.sub(script + "\n</html>", preview_html, count=1)
+
+    return preview_html + script
 
 
 @lru_cache(maxsize=1)
@@ -453,21 +560,35 @@ def generate():
             "source": source,
             "preview": preview,
             "preview_url": preview_url,
+            "sandbox_url": preview_url,
         }
     )
 
 
 @app.get("/preview/<preview_id>")
 def serve_preview(preview_id: str):
-    """Return a cached preview so it can run inside an iframe."""
+    """Return a sandboxed wrapper around the cached preview so it runs safely."""
 
     html_preview = _resolve_preview_html(preview_id)
     if html_preview is None:
         abort(404)
 
-    response = Response(html_preview, mimetype="text/html; charset=utf-8")
+    instrumented_preview = _instrument_preview_html(html_preview, preview_id)
+    iframe_srcdoc = html.escape(instrumented_preview, quote=True)
+
+    document = render_template(
+        "sandbox.html",
+        preview_id=preview_id,
+        iframe_srcdoc=iframe_srcdoc,
+        original_preview=html_preview,
+    )
+
+    response = Response(document, mimetype="text/html; charset=utf-8")
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["Content-Security-Policy"] = SANDBOX_CSP
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["X-Content-Type-Options"] = "nosniff"
     return response
 
 

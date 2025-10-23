@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sandboxed preview {{ preview_id }}</title>
+    <style>
+      :root {
+        color-scheme: dark;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont,
+          sans-serif;
+        background: radial-gradient(circle at top, #0f172a, #020617);
+        color: #e2e8f0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        gap: 1.25rem;
+        padding: 1.25rem;
+      }
+
+      header {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 1rem;
+      }
+
+      header h1 {
+        margin: 0;
+        font-size: 1.3rem;
+      }
+
+      header p {
+        margin: 0;
+        color: rgba(148, 163, 184, 0.85);
+        max-width: 600px;
+      }
+
+      .sandbox-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+        gap: 1.25rem;
+        align-items: start;
+      }
+
+      .sandbox-layout.single-column {
+        grid-template-columns: minmax(0, 1fr);
+      }
+
+      .sandbox-frame {
+        width: 100%;
+        min-height: 520px;
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        border-radius: 16px;
+        background: rgba(15, 23, 42, 0.35);
+        box-shadow: 0 25px 60px rgba(15, 23, 42, 0.55);
+      }
+
+      .sandbox-tools {
+        display: flex;
+        align-items: center;
+        gap: 0.75rem;
+      }
+
+      .sandbox-tools button,
+      .sandbox-tools a {
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        background: rgba(30, 41, 59, 0.6);
+        color: #e2e8f0;
+        padding: 0.45rem 0.9rem;
+        border-radius: 999px;
+        font-size: 0.9rem;
+        font-weight: 600;
+        text-decoration: none;
+        cursor: pointer;
+        transition: background 160ms ease, border-color 160ms ease;
+      }
+
+      .sandbox-tools button:hover,
+      .sandbox-tools a:hover {
+        background: rgba(59, 130, 246, 0.15);
+        border-color: rgba(59, 130, 246, 0.45);
+      }
+
+      .sandbox-logs {
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        border-radius: 16px;
+        padding: 1rem;
+        background: rgba(15, 23, 42, 0.55);
+        display: flex;
+        flex-direction: column;
+        gap: 0.75rem;
+        max-height: 100%;
+        overflow: hidden;
+      }
+
+      .sandbox-logs h2 {
+        margin: 0;
+        font-size: 1.05rem;
+      }
+
+      .sandbox-logs p {
+        margin: 0;
+        color: rgba(148, 163, 184, 0.85);
+        font-size: 0.95rem;
+      }
+
+      .log-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+        overflow-y: auto;
+        max-height: 320px;
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+      }
+
+      .log-list li {
+        margin: 0;
+        padding: 0.45rem 0.6rem;
+        border-radius: 10px;
+        background: rgba(30, 41, 59, 0.75);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        font-size: 0.85rem;
+        line-height: 1.35;
+      }
+
+      .log-list li.info {
+        border-color: rgba(59, 130, 246, 0.35);
+      }
+
+      .log-list li.warning {
+        border-color: rgba(250, 204, 21, 0.45);
+        color: #facc15;
+      }
+
+      .log-list li.error {
+        border-color: rgba(248, 113, 113, 0.45);
+        color: #fca5a5;
+      }
+
+      details {
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        border-radius: 16px;
+        padding: 0.9rem 1rem;
+        background: rgba(15, 23, 42, 0.55);
+      }
+
+      summary {
+        cursor: pointer;
+        font-weight: 600;
+      }
+
+      pre {
+        margin-top: 0.85rem;
+        padding: 1rem;
+        border-radius: 12px;
+        background: rgba(15, 23, 42, 0.65);
+        border: 1px solid rgba(148, 163, 184, 0.25);
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+        max-height: 320px;
+        overflow-y: auto;
+      }
+
+      @media (max-width: 980px) {
+        .sandbox-layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <h1>Sandboxed preview</h1>
+        <p>
+          The generated application runs inside a hardened iframe so scripts and forms
+          can execute without escaping the evaluation environment. Use the controls to
+          reload the sandbox or open the same content in a standalone tab.
+        </p>
+      </div>
+      <div class="sandbox-tools">
+        <button type="button" id="reload-sandbox">Reload sandbox</button>
+        <a href="{{ url_for('index') }}" rel="noopener">Back to builder</a>
+      </div>
+    </header>
+    <main class="sandbox-layout" id="sandbox-layout">
+      <section>
+        <iframe
+          id="sandbox-frame"
+          class="sandbox-frame"
+          title="Sandboxed application preview"
+          sandbox="allow-scripts allow-forms"
+          srcdoc="{{ iframe_srcdoc }}"
+          data-srcdoc="{{ iframe_srcdoc }}"
+        ></iframe>
+      </section>
+      <aside class="sandbox-logs" id="sandbox-logs">
+        <div>
+          <h2>Sandbox activity</h2>
+          <p id="sandbox-status">Initialising sandbox…</p>
+        </div>
+        <ul class="log-list" id="log-list" aria-live="polite"></ul>
+        <details>
+          <summary>View generated markup</summary>
+          <pre>{{ original_preview | e }}</pre>
+        </details>
+      </aside>
+    </main>
+    <script>
+      (function () {
+        const frame = document.getElementById('sandbox-frame');
+        const logs = document.getElementById('log-list');
+        const status = document.getElementById('sandbox-status');
+        const reloadButton = document.getElementById('reload-sandbox');
+        const layout = document.getElementById('sandbox-layout');
+        let start = performance.now();
+
+        function appendLog(level, message) {
+          const entry = document.createElement('li');
+          entry.className = level;
+          entry.textContent = message;
+          logs.appendChild(entry);
+          logs.scrollTop = logs.scrollHeight;
+        }
+
+        function setStatus(text) {
+          status.textContent = text;
+        }
+
+        frame.addEventListener('load', () => {
+          const duration = Math.round(performance.now() - start);
+          setStatus(`Sandbox ready in ${duration} ms.`);
+          appendLog('info', `Sandbox initialised after ${duration} ms.`);
+        });
+
+        reloadButton.addEventListener('click', () => {
+          const srcdoc = frame.getAttribute('data-srcdoc');
+          if (!srcdoc) {
+            return;
+          }
+          setStatus('Reloading sandbox…');
+          logs.innerHTML = '';
+          start = performance.now();
+          frame.srcdoc = srcdoc;
+        });
+
+        window.addEventListener('message', (event) => {
+          const data = event.data;
+          if (!data || data.type !== 'sandbox-log' || data.previewId !== {{ preview_id | tojson }}) {
+            return;
+          }
+          appendLog(data.level, data.message);
+          if (data.level === 'error') {
+            setStatus('Sandbox reported runtime errors.');
+          }
+        });
+
+        const observer = new ResizeObserver((entries) => {
+          for (const entry of entries) {
+            if (entry.contentRect.width < 720) {
+              layout.classList.add('single-column');
+            } else {
+              layout.classList.remove('single-column');
+            }
+          }
+        });
+        observer.observe(layout);
+      })();
+    </script>
+  </body>
+</html>

@@ -31,11 +31,11 @@ function updatePreview(previewHtml, source, message, previewUrl) {
     previewFrame.src = previewUrl;
     const baseMessage =
       source === "local_stub"
-        ? "Showing deterministic fallback stub preview."
-        : "Preview extracted from model response.";
-    previewMessage.innerHTML = `${baseMessage} <a href="${previewUrl}" target="_blank" rel="noopener noreferrer">Open full preview</a>.`;
+        ? "Showing deterministic fallback stub preview in the sandbox."
+        : "Preview extracted from model response and rendered in the sandbox.";
+    previewMessage.innerHTML = `${baseMessage} <a href="${previewUrl}" target="_blank" rel="noopener noreferrer">Open sandbox</a>.`;
     setPreviewState(
-      source === "local_stub" ? "Stub preview" : "Model preview",
+      source === "local_stub" ? "Stub sandbox" : "Model sandbox",
       source === "local_stub" ? "warning" : "success"
     );
     return;
@@ -113,7 +113,8 @@ generatorForm.addEventListener("submit", async (event) => {
     }
 
     output.textContent = message;
-    updatePreview(payload.preview, payload.source, null, payload.preview_url);
+    const previewUrl = payload.sandbox_url || payload.preview_url;
+    updatePreview(payload.preview, payload.source, null, previewUrl);
   } catch (error) {
     output.textContent = `Generation failed: ${error.message}`;
     updatePreview(null, null, "Rendering skipped because generation failed.");

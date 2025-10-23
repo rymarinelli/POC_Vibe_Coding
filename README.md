@@ -10,7 +10,7 @@ Inference API.
 
 - Deterministic generation powered by an on-disk Hugging Face model (`microsoft/CodeGPT-small-py` by default).
 - Security filter toggle that asks the model for either a secure or deliberately vulnerable implementation.
-- Modern single-page UI with clear mode indicators, formatted output panel, and a live preview backed by a sandboxed `/preview/<id>` endpoint so you can open the generated experience in a new tab.
+- Modern single-page UI with clear mode indicators, formatted output panel, and a live preview backed by a sandboxed `/preview/<id>` endpoint. The sandbox wraps generated HTML in an isolated environment, instruments console activity, and exposes the results alongside the running app.
 - Deterministic local-only operation that never makes network calls once the model is cached.
 - Dedicated vibe protection dashboard with guardrail metrics for quick health checks.
 
@@ -56,18 +56,39 @@ Inference API.
    an application brief, toggle the security filter to compare secure and
    vulnerable outputs, and inspect the `source` banner below the results. When
    the response includes HTML, the live preview iframe points at a dedicated
-   `/preview/<id>` route so you can click **Open full preview** to interact with
-   the generated app in another tab. If the model is unavailable the app falls
-   back to a deterministic local stub so you still receive example code for each
-   mode. Use the navigation link in the header—or browse to
+   `/preview/<id>` route that wraps the markup in a hardened sandbox. Click
+   **Open sandbox** to launch the generated app in another tab and review the
+   runtime logs captured by the instrumentation. If the model is unavailable the
+   app falls back to a deterministic local stub so you still receive example
+   code for each mode. Use the navigation link in the header—or browse to
    <http://127.0.0.1:5000/dashboard>—to review live vibe protection metrics.
 
 ### Preview cache
 
 Generated preview documents are cached in-memory so the iframe (and the **Open
-full preview** link) can retrieve them on demand. By default, the server keeps
+sandbox** link) can retrieve them on demand. By default, the server keeps
 the 16 most recent previews. Adjust this behaviour by setting
 `APP_PREVIEW_CACHE_LIMIT` before launching the app.
+
+### Sandbox evaluation environment
+
+Whenever the generator returns HTML, the server wraps the markup in an
+instrumented document that runs inside a locked-down
+`<iframe sandbox="allow-scripts allow-forms">`. The sandbox page:
+
+- Injects an agent that mirrors `console.log`, `console.warn`, and
+  `console.error` messages back to the parent frame.
+- Captures runtime exceptions and unhandled promise rejections so issues appear
+  alongside the preview instead of disappearing silently.
+- Prevents network access, navigation, and cross-frame escapes by enforcing a
+  strict Content Security Policy and omitting sandbox allowances for top-level
+  navigation or same-origin access.
+- Offers a reload control so you can re-run the generated experience without
+  refreshing the entire builder UI.
+
+The live preview inside the main UI embeds the sandbox document, meaning every
+generated experience is evaluated with these protections whether you view it in
+place or open it in a separate tab.
 
 ### Running with Docker
 
