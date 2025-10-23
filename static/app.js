@@ -24,6 +24,24 @@ const pythonEmpty = document.getElementById("python-empty");
 const pythonContent = document.getElementById("python-content");
 const pythonSandbox = document.getElementById("python-sandbox");
 const pythonSemgrep = document.getElementById("python-semgrep");
+const sandboxLink = document.getElementById("sandbox-link");
+const dependencyContent = document.getElementById("dependency-content");
+const dependencyEmpty = document.getElementById("dependency-empty");
+const dependencyList = document.getElementById("dependency-list");
+const commitList = document.getElementById("commit-list");
+const commitEmpty = document.getElementById("commit-empty");
+const promptTokenList = document.getElementById("prompt-token-list");
+const promptHistoryList = document.getElementById("prompt-history");
+const ruleList = document.getElementById("rule-list");
+const umlState = document.getElementById("uml-state");
+const umlDiagram = document.getElementById("uml-diagram");
+const umlEmpty = document.getElementById("uml-empty");
+const umlDetails = document.getElementById("uml-details");
+const umlDetailsTitle = document.getElementById("uml-details-title");
+const umlDetailsRisk = document.getElementById("uml-details-risk");
+const umlDetailsDescription = document.getElementById("uml-details-description");
+const umlDetailsNotes = document.getElementById("uml-details-notes");
+const umlInsights = document.getElementById("uml-insights");
 
 const defaultPreviewMessage = previewMessage.textContent;
 const defaultValidationMessage = validationEmpty ? validationEmpty.textContent : "";
@@ -49,6 +67,247 @@ function clearChildren(node) {
   while (node.firstChild) {
     node.removeChild(node.firstChild);
   }
+}
+
+function updateSandboxLink(url) {
+  if (!sandboxLink) {
+    return;
+  }
+
+  if (url) {
+    sandboxLink.href = url;
+    sandboxLink.classList.remove("hidden");
+  } else {
+    sandboxLink.classList.add("hidden");
+    sandboxLink.removeAttribute("href");
+  }
+}
+
+function renderRuleSet(rules = []) {
+  if (!ruleList) {
+    return;
+  }
+
+  clearChildren(ruleList);
+  const entries = Array.isArray(rules) ? rules.filter(Boolean) : [];
+  if (!entries.length) {
+    const item = document.createElement("li");
+    item.className = "rule-item empty";
+    item.textContent = "Rules will appear after generating an application.";
+    ruleList.appendChild(item);
+    return;
+  }
+
+  entries.forEach((rule) => {
+    const item = document.createElement("li");
+    item.className = "rule-item";
+    item.textContent = rule;
+    ruleList.appendChild(item);
+  });
+}
+
+function renderPromptTokens(tokens = []) {
+  if (!promptTokenList) {
+    return;
+  }
+
+  clearChildren(promptTokenList);
+  const entries = Array.isArray(tokens) ? tokens.filter(Boolean) : [];
+  if (!entries.length) {
+    const item = document.createElement("li");
+    item.className = "token-item token-empty";
+    item.textContent = "No prompt analytics yet.";
+    promptTokenList.appendChild(item);
+    return;
+  }
+
+  entries.forEach((entry) => {
+    const item = document.createElement("li");
+    const category = entry.category || "general";
+    item.className = `token-item token-${category}`;
+    const weight = typeof entry.weight === "number" ? entry.weight : 0.4;
+    item.style.setProperty("--token-weight", Math.max(0.2, weight));
+
+    const label = document.createElement("span");
+    label.className = "token-label";
+    label.textContent = entry.token;
+    item.appendChild(label);
+
+    const count = document.createElement("span");
+    count.className = "token-count";
+    count.textContent = `×${entry.count || 1}`;
+    item.appendChild(count);
+
+    promptTokenList.appendChild(item);
+  });
+}
+
+function renderPromptHistory(history = []) {
+  if (!promptHistoryList) {
+    return;
+  }
+
+  clearChildren(promptHistoryList);
+  const entries = Array.isArray(history) ? history.slice(-6).reverse() : [];
+  if (!entries.length) {
+    const item = document.createElement("li");
+    item.className = "history-item history-item--empty";
+    item.textContent = "No prompt history captured yet.";
+    promptHistoryList.appendChild(item);
+    return;
+  }
+
+  entries.forEach((entry) => {
+    const item = document.createElement("li");
+    item.className = "history-item";
+
+    const headline = document.createElement("p");
+    headline.className = "history-headline";
+    headline.textContent = entry.prompt || "Unnamed prompt";
+    item.appendChild(headline);
+
+    const meta = document.createElement("div");
+    meta.className = "history-meta";
+
+    const mode = document.createElement("span");
+    mode.className = "history-tag";
+    mode.textContent = entry.secure ? "Secure" : "Vulnerable";
+    meta.appendChild(mode);
+
+    if (entry.validation_mode) {
+      const validation = document.createElement("span");
+      validation.className = "history-tag";
+      validation.textContent = entry.validation_mode;
+      meta.appendChild(validation);
+    }
+
+    if (entry.timestamp) {
+      const timestamp = document.createElement("span");
+      timestamp.className = "history-timestamp";
+      const time = new Date(entry.timestamp);
+      timestamp.textContent = Number.isNaN(time.valueOf())
+        ? entry.timestamp
+        : time.toLocaleString();
+      meta.appendChild(timestamp);
+    }
+
+    item.appendChild(meta);
+
+    if (entry.summary) {
+      const summary = document.createElement("p");
+      summary.className = "history-summary";
+      summary.textContent = entry.summary;
+      item.appendChild(summary);
+    }
+
+    if (entry.sandbox_url) {
+      const link = document.createElement("a");
+      link.className = "history-link";
+      link.href = entry.sandbox_url;
+      link.target = "_blank";
+      link.rel = "noopener";
+      link.textContent = "Open sandbox";
+      item.appendChild(link);
+    }
+
+    promptHistoryList.appendChild(item);
+  });
+}
+
+function renderDependencies(data) {
+  if (!dependencyList || !dependencyEmpty) {
+    return;
+  }
+
+  const dependencies = data && Array.isArray(data.items) ? data.items : [];
+  clearChildren(dependencyList);
+
+  if (!dependencies.length) {
+    dependencyEmpty.classList.remove("hidden");
+    if (dependencyContent) {
+      dependencyContent.classList.add("hidden");
+    }
+    return;
+  }
+
+  dependencyEmpty.classList.add("hidden");
+  if (dependencyContent) {
+    dependencyContent.classList.remove("hidden");
+  }
+
+  dependencies.forEach((dependency) => {
+    const card = document.createElement("li");
+    const risk = normaliseRisk(dependency.risk || "medium");
+    card.className = `dependency-card risk-${risk}`;
+
+    const title = document.createElement("h3");
+    title.textContent = dependency.name || "Dependency";
+    card.appendChild(title);
+
+    if (dependency.category) {
+      const category = document.createElement("p");
+      category.className = "dependency-category";
+      category.textContent = dependency.category;
+      card.appendChild(category);
+    }
+
+    if (dependency.description) {
+      const description = document.createElement("p");
+      description.className = "dependency-description";
+      description.textContent = dependency.description;
+      card.appendChild(description);
+    }
+
+    if (dependency.action) {
+      const action = document.createElement("p");
+      action.className = "dependency-action";
+      action.textContent = dependency.action;
+      card.appendChild(action);
+    }
+
+    dependencyList.appendChild(card);
+  });
+}
+
+function renderCommitTimeline(commits) {
+  if (!commitList || !commitEmpty) {
+    return;
+  }
+
+  clearChildren(commitList);
+  const items = Array.isArray(commits) ? commits : [];
+  if (!items.length) {
+    commitEmpty.classList.remove("hidden");
+    return;
+  }
+
+  commitEmpty.classList.add("hidden");
+  items.forEach((commit) => {
+    const entry = document.createElement("li");
+    entry.className = `commit-item risk-${normaliseRisk(commit.risk || "medium")}`;
+
+    const title = document.createElement("h4");
+    title.textContent = commit.title || commit.id || "Commit";
+    entry.appendChild(title);
+
+    if (commit.summary) {
+      const summary = document.createElement("p");
+      summary.textContent = commit.summary;
+      entry.appendChild(summary);
+    }
+
+    if (commit.timestamp) {
+      const timestamp = document.createElement("span");
+      timestamp.className = "commit-timestamp";
+      const parsed = new Date(commit.timestamp);
+      timestamp.textContent = Number.isNaN(parsed.valueOf())
+        ? commit.timestamp
+        : parsed.toLocaleString();
+      entry.appendChild(timestamp);
+    }
+
+    commitList.appendChild(entry);
+  });
 }
 
 function setPythonState(text, modifier) {
@@ -1269,8 +1528,8 @@ function deriveUmlModel(resultText, validation) {
   };
 }
 
-function renderUmlMap(resultText, validation) {
-  const model = deriveUmlModel(resultText, validation);
+function renderUmlMap(resultText, validation, architecture) {
+  const model = architecture || deriveUmlModel(resultText, validation);
   renderUmlDiagram(model);
 }
 
@@ -1328,6 +1587,7 @@ generatorForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const prompt = promptInput.value.trim();
   const secure = securityFilter.checked;
+  const validationMode = validationSelect ? validationSelect.value : "guided";
 
   if (!prompt) {
     output.textContent = "Please describe the application you would like to generate.";
@@ -1339,12 +1599,32 @@ generatorForm.addEventListener("submit", async (event) => {
   previewMessage.textContent = defaultPreviewMessage;
   setPreviewState("Rendering…", "muted");
   previewFrame.srcdoc = "";
+  prepareValidationPanel(validationMode);
+  preparePythonPanel();
+  prepareUmlPanel();
+  updateSandboxLink(null);
+  if (dependencyEmpty) {
+    dependencyEmpty.textContent = "Analysing dependencies…";
+    dependencyEmpty.classList.remove("hidden");
+  }
+  if (dependencyContent) {
+    dependencyContent.classList.add("hidden");
+  }
+  if (commitEmpty) {
+    commitEmpty.textContent = "Building delivery plan…";
+    commitEmpty.classList.remove("hidden");
+  }
+  if (commitList) {
+    clearChildren(commitList);
+  }
+  renderPromptTokens([]);
+  renderRuleSet([]);
 
   try {
     const response = await fetch("/api/generate", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ prompt, secure }),
+      body: JSON.stringify({ prompt, secure, validation_mode: validationMode }),
     });
 
     const payload = await response.json();
@@ -1362,11 +1642,31 @@ generatorForm.addEventListener("submit", async (event) => {
 
     output.textContent = message;
     updatePreview(payload.preview, payload.source);
+    renderValidationAssets(payload.validation);
+    renderPythonAnalysis(payload.python);
+    renderUmlMap(payload.result, payload.validation, payload.architecture);
+    updateSandboxLink(payload.sandbox_url);
+    renderDependencies(payload.dependencies);
+    renderCommitTimeline(payload.commits);
+    renderPromptTokens(payload.prompt_tokens);
+    renderPromptHistory(payload.history);
+    renderRuleSet(payload.rule_set);
+    if (payload.validation && payload.validation.mode && validationSelect) {
+      validationSelect.value = payload.validation.mode;
+    }
   } catch (error) {
     output.textContent = `Generation failed: ${error.message}`;
     updatePreview(null, null, "Rendering skipped because generation failed.");
+    setValidationState("Validation failed", "warning");
+    showUmlError("Architecture map unavailable because generation failed.");
+    setPythonState("Analysis unavailable", "warning");
   }
 });
 
 // Initialize mode label on load
 setModeLabels(securityFilter.checked);
+renderPromptTokens([]);
+renderPromptHistory([]);
+renderRuleSet([]);
+renderDependencies(null);
+renderCommitTimeline([]);
