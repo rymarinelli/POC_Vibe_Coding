@@ -15,7 +15,13 @@ import textwrap
 from collections import OrderedDict
 from datetime import datetime
 from functools import lru_cache
+
 from typing import Any
+
+import logging
+from collections import OrderedDict
+import threading
+
 
 from flask import Flask, Response, abort, jsonify, render_template, request, url_for
 
@@ -167,6 +173,7 @@ SANDBOX_BOOTSTRAP = textwrap.dedent(
 
 _preview_cache: OrderedDict[str, str] = OrderedDict()
 _pdf_cache: OrderedDict[str, bytes] = OrderedDict()
+_cache_lock = threading.RLock()
 
 VALIDATION_MODES = {"guided", "comprehensive"}
 
@@ -449,10 +456,11 @@ def _store_preview_html(preview_html: str | None) -> str | None:
         return None
 
     preview_id = secrets.token_urlsafe(16)
-    _preview_cache[preview_id] = preview_html
+    with _cache_lock:
+        _preview_cache[preview_id] = preview_html
 
-    while len(_preview_cache) > PREVIEW_CACHE_LIMIT:
-        _preview_cache.popitem(last=False)
+        while len(_preview_cache) > PREVIEW_CACHE_LIMIT:
+            _preview_cache.popitem(last=False)
 
     return preview_id
 
@@ -460,7 +468,8 @@ def _store_preview_html(preview_html: str | None) -> str | None:
 def _resolve_preview_html(preview_id: str) -> str | None:
     """Look up a cached preview by its identifier."""
 
-    return _preview_cache.get(preview_id)
+    with _cache_lock:
+        return _preview_cache.get(preview_id)
 
 
 def _store_pdf_report(pdf_bytes: bytes | None) -> str | None:
@@ -470,10 +479,11 @@ def _store_pdf_report(pdf_bytes: bytes | None) -> str | None:
         return None
 
     pdf_id = secrets.token_urlsafe(16)
-    _pdf_cache[pdf_id] = pdf_bytes
+    with _cache_lock:
+        _pdf_cache[pdf_id] = pdf_bytes
 
-    while len(_pdf_cache) > PDF_CACHE_LIMIT:
-        _pdf_cache.popitem(last=False)
+        while len(_pdf_cache) > PDF_CACHE_LIMIT:
+            _pdf_cache.popitem(last=False)
 
     return pdf_id
 
@@ -481,7 +491,8 @@ def _store_pdf_report(pdf_bytes: bytes | None) -> str | None:
 def _resolve_pdf_report(pdf_id: str) -> bytes | None:
     """Retrieve a cached PDF validation report by identifier."""
 
-    return _pdf_cache.get(pdf_id)
+    with _cache_lock:
+        return _pdf_cache.get(pdf_id)
 
 
 def _inject_meta_tag(preview_html: str, meta_tag: str) -> str:
