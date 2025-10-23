@@ -3,13 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Vanguard Sentinel dashboard</title>
+    <title>Vanguard Cybersecurity dashboard</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
   </head>
   <body class="dashboard-body">
     <nav class="top-nav">
-      <span class="brand">Vanguard Sentinel dashboard</span>
-      <a class="nav-link" href="{{ url_for('index') }}">Return to Vanguard builder</a>
+      <div class="nav-branding">
+        <span class="brand-mark">
+          <img src="{{ url_for('static', filename='vanguard-mark.svg') }}" alt="Vanguard Cybersecurity emblem" />
+        </span>
+        <div class="brand-text">
+          <span class="brand">Vanguard Cybersecurity</span>
+          <span class="nav-subtitle">Operations dashboard</span>
+        </div>
+      </div>
+      <a class="nav-link" href="{{ url_for('index') }}">Back to builder</a>
     </nav>
     <main class="dashboard-layout">
       <header class="dashboard-header">

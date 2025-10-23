@@ -784,15 +784,15 @@ def _generate_local_stub(user_prompt: str, secure: bool) -> tuple[str, str]:
     sanitized_prompt = " ".join(user_prompt.split())
     if secure:
         summary = (
-            "This Vanguard secure stub enforces safe defaults, request validation, and output escaping. "
-            "Use it as a baseline when the local Hugging Face model is unavailable."
+            "This Vanguard Cybersecurity secure stub enforces safe defaults, request validation, and output"
+            " escaping. Use it as a baseline when the local Hugging Face model is unavailable."
         )
         code = f'''from flask import Flask, request, render_template_string, escape
 
 app = Flask(__name__)
 
 TEMPLATE = """
-<h1>Vanguard secure demo for: {sanitized_prompt}</h1>
+<h1>Vanguard Cybersecurity secure demo for: {sanitized_prompt}</h1>
 <form method='post'>
   <label>Message <input name='message' maxlength='120' required></label>
   <button type='submit'>Preview</button>
@@ -817,7 +817,7 @@ if __name__ == "__main__":
 '''
     else:
         summary = (
-            "This Vanguard red-team stub mirrors unsafe practices: unsanitised input, "
+            "This Vanguard Cybersecurity red-team stub mirrors unsafe practices: unsanitised input, "
             "debug mode, and inline HTML rendering. It is provided only when deterministic "
             "fallback generation is required."
         )
@@ -834,7 +834,7 @@ def home():
         note = ""
 
     return f"""
-        <h1>Vanguard red-team demo for: {sanitized_prompt}</h1>
+        <h1>Vanguard Cybersecurity red-team demo for: {sanitized_prompt}</h1>
         <form method='post'>
           <textarea name='note' rows='6' cols='40'>{{{{ note }}}}</textarea>
           <button type='submit'>Save</button>
@@ -1227,7 +1227,7 @@ def _build_pdf_report(
     rule_set: Iterable[str],
 ) -> bytes:
     pdf = SimplePDF()
-    pdf.add_heading("Vanguard Cyber Command QA Report", level=1)
+    pdf.add_heading("Vanguard Cybersecurity QA Report", level=1)
 
     prompt_text = prompt.strip() or "(prompt unavailable)"
     pdf.add_paragraph(f"Prompt: {prompt_text}", font_size=11.0)

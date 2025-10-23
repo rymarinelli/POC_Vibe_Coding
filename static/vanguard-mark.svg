@@ -1,0 +1,43 @@
+<svg width="48" height="60" viewBox="0 0 48 60" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="markGradient" x1="8" y1="6" x2="42" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#38BDF8" />
+      <stop offset="1" stop-color="#1D4ED8" />
+    </linearGradient>
+  </defs>
+  <path
+    d="M24 2C21.2 5.6 16.6 8 10.5 8h-3.5l4.2-4.6M24 2c2.8 3.6 7.4 6 13.5 6H41l-4.2-4.6"
+    stroke="url(#markGradient)"
+    stroke-width="2.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M10 10v14.6c0 10.4 6.7 19.9 14 24.2 7.3-4.3 14-13.8 14-24.2V10C30 10 24 6.4 24 2"
+    stroke="url(#markGradient)"
+    stroke-width="2.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M24 16c-4.4 0-8 3.6-8 8s3.6 8 8 8 8-3.6 8-8"
+    stroke="url(#markGradient)"
+    stroke-width="2.5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <path
+    d="M24 32v10.8"
+    stroke="url(#markGradient)"
+    stroke-width="2.5"
+    stroke-linecap="round"
+  />
+  <path
+    d="M24 20l4 4-4 4-4-4 4-4Z"
+    stroke="url(#markGradient)"
+    stroke-width="2"
+    stroke-linejoin="round"
+    fill="none"
+  />
+  <circle cx="24" cy="24" r="2.8" fill="#fff" stroke="url(#markGradient)" stroke-width="1.6" />
+</svg>

@@ -3,28 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Vanguard Cyber Command Builder</title>
+    <title>Vanguard Cybersecurity Builder</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
   </head>
   <body>
     <div class="page-backdrop" aria-hidden="true"></div>
     <nav class="top-nav">
       <div class="nav-branding">
-        <span class="brand">Vanguard Cyber Command</span>
-        <span class="nav-subtitle">Cyber defense prototyping sandbox</span>
+        <span class="brand-mark">
+          <img src="{{ url_for('static', filename='vanguard-mark.svg') }}" alt="Vanguard Cybersecurity emblem" />
+        </span>
+        <div class="brand-text">
+          <span class="brand">Vanguard Cybersecurity</span>
+          <span class="nav-subtitle">Secure automation studio</span>
+        </div>
       </div>
       <div class="nav-actions">
-        <a class="nav-link" href="{{ url_for('dashboard') }}">Vanguard Sentinel dashboard</a>
+        <a class="nav-link" href="{{ url_for('dashboard') }}">Operations dashboard</a>
       </div>
     </nav>
     <header class="hero">
       <div class="hero-content">
-        <p class="hero-eyebrow">Vanguard cyber defense studio</p>
-        <h1 class="hero-title">Orchestrate Vanguard-ready defenses through dialogue</h1>
+        <p class="hero-eyebrow">Vanguard cyber lab</p>
+        <h1 class="hero-title">Compose resilient applications inside the Vanguard command center</h1>
         <p class="hero-copy">
-          Describe the mission and the builder assembles a hardened Vanguard sandbox, risk-aware
-          architecture map, dependency posture, and validation dossier automatically. Toggle the security
-          filter to study intentionally vulnerable scenarios or ship secure-by-default playbooks.
+          Describe your objective and the builder shapes a Vanguard-hardened sandbox, blue-coded risk map,
+          dependency intelligence, and validation dossier automatically. Toggle the security filter to
+          simulate red-team scenarios or deliver secure-by-default playbooks.
         </p>
       </div>
     </header>
