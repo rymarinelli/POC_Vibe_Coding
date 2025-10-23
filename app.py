@@ -177,6 +177,372 @@ _cache_lock = threading.RLock()
 
 VALIDATION_MODES = {"guided", "comprehensive"}
 
+MODE_LABELS = {
+    "secure": "Secure",
+    "vulnerable": "Intentionally vulnerable",
+}
+
+SOURCE_LABELS = {
+    "local_model": "Local model",
+    "local_stub": "Deterministic stub",
+}
+
+VALIDATION_MODE_LABELS = {
+    "none": "Not requested",
+    "guided": "Guided",
+    "comprehensive": "Comprehensive",
+}
+
+
+def _normalise_validation_mode(mode: str | None) -> str:
+    """Normalise the validation mode string to a supported identifier."""
+
+    if mode is None:
+        return "none"
+
+    normalised_mode = mode.strip().lower()
+    if not normalised_mode:
+        return "none"
+
+    if normalised_mode in VALIDATION_MODES or normalised_mode == "none":
+        return normalised_mode
+
+    # Fall back to guided validation for unrecognised options.
+    return "guided"
+
+
+class MetricsStore:
+    """Collect in-memory metrics for dashboard visualisation."""
+
+    def __init__(
+        self,
+        *,
+        latency_window: int = 512,
+        event_limit: int = 200,
+        timeline_limit: int = 180,
+    ) -> None:
+        self._lock = threading.Lock()
+        self._total_requests = 0
+        self._mode_counts: Counter[str] = Counter()
+        self._blocked_requests = 0
+        self._block_reasons: Counter[str] = Counter()
+        self._latencies: deque[float] = deque(maxlen=latency_window)
+        self._events: deque[dict[str, object]] = deque(maxlen=event_limit)
+        self._timeline: OrderedDict[datetime, dict[str, int]] = OrderedDict()
+        self._timeline_limit = timeline_limit
+        self._validation_modes: Counter[str] = Counter()
+        self._source_counts: Counter[str] = Counter()
+        self._successful_requests = 0
+        self._last_updated: str | None = None
+
+    @staticmethod
+    def _percentile(values: list[float], fraction: float) -> float | None:
+        if not values:
+            return None
+
+        ordered = sorted(values)
+        if len(ordered) == 1:
+            return ordered[0]
+
+        index = (len(ordered) - 1) * fraction
+        lower = math.floor(index)
+        upper = math.ceil(index)
+        if lower == upper:
+            return ordered[int(index)]
+
+        lower_value = ordered[lower]
+        upper_value = ordered[upper]
+        return lower_value * (upper - index) + upper_value * (index - lower)
+
+    @staticmethod
+    def _format_reason(reason: str | None) -> str:
+        if not reason:
+            return "Unspecified"
+        cleaned = reason.replace("_", " ").strip()
+        if not cleaned:
+            return "Unspecified"
+        return cleaned.capitalize()
+
+    @staticmethod
+    def _format_validation_label(mode: str) -> str:
+        return VALIDATION_MODE_LABELS.get(mode, mode.capitalize() or "Unknown")
+
+    @staticmethod
+    def _format_mode_label(key: str) -> str:
+        return MODE_LABELS.get(key, key.capitalize() or "Unknown")
+
+    @staticmethod
+    def _format_source_label(source: str | None) -> str:
+        if not source:
+            return "Unknown source"
+        return SOURCE_LABELS.get(source, source.replace("_", " ").title())
+
+    def _trim_timeline(self) -> None:
+        while len(self._timeline) > self._timeline_limit:
+            self._timeline.popitem(last=False)
+
+    def record_request(
+        self,
+        *,
+        secure: bool,
+        blocked: bool,
+        latency_ms: float | None,
+        status_code: int,
+        source: str | None,
+        block_reason: str | None,
+        validation_mode: str,
+    ) -> None:
+        """Record a generation request and update aggregate counters."""
+
+        now = datetime.utcnow().replace(microsecond=0)
+        timestamp_iso = now.isoformat() + "Z"
+        mode_key = "secure" if secure else "vulnerable"
+        validation_key = validation_mode or "none"
+
+        with self._lock:
+            self._total_requests += 1
+            self._mode_counts[mode_key] += 1
+
+            if blocked:
+                reason_key = block_reason or "unspecified"
+                self._blocked_requests += 1
+                self._block_reasons[reason_key] += 1
+            else:
+                reason_key = block_reason or ""
+
+            if validation_key:
+                self._validation_modes[validation_key] += 1
+
+            if latency_ms is not None:
+                self._latencies.append(latency_ms)
+
+            if source:
+                self._source_counts[source] += 1
+
+            if 200 <= status_code < 400:
+                self._successful_requests += 1
+
+            event: dict[str, object] = {
+                "timestamp": timestamp_iso,
+                "secure": secure,
+                "blocked": blocked,
+                "block_reason": reason_key,
+                "latency_ms": latency_ms,
+                "status_code": status_code,
+                "source": source,
+                "validation_mode": validation_key,
+            }
+
+            description_parts = []
+            details_parts = []
+
+            if blocked:
+                reason_label = self._format_reason(reason_key)
+                description_parts.append(
+                    f"Blocked {'secure' if secure else 'vulnerable'} generation ({reason_label})."
+                )
+                severity = "high" if status_code >= 500 else "medium"
+                if reason_label:
+                    details_parts.append(f"Reason: {reason_label}")
+                if latency_ms is not None:
+                    details_parts.append(f"Latency: {int(round(latency_ms))} ms")
+            else:
+                mode_label = self._format_mode_label(mode_key)
+                source_label = self._format_source_label(source)
+                if latency_ms is not None:
+                    description_parts.append(
+                        f"{mode_label} generation completed in {int(round(latency_ms))} ms via {source_label.lower()}."
+                    )
+                    details_parts.append(f"Latency: {int(round(latency_ms))} ms")
+                else:
+                    description_parts.append(
+                        f"{mode_label} generation completed via {source_label.lower()}."
+                    )
+                severity = "info"
+                if latency_ms and latency_ms > 1200:
+                    severity = "medium"
+
+            if validation_key and validation_key != "none":
+                details_parts.append(
+                    f"Validation: {self._format_validation_label(validation_key)}"
+                )
+
+            details_parts.append(self._format_source_label(source))
+
+            event["description"] = " ".join(description_parts) or "Generation activity recorded."
+            event["severity"] = severity
+            if not reason_key:
+                event["block_reason"] = None
+            if details_parts:
+                event["details"] = " • ".join(details_parts)
+
+            self._events.appendleft(event)
+
+            bucket_key = now.replace(second=0, microsecond=0)
+            bucket = self._timeline.get(bucket_key)
+            if bucket is None:
+                bucket = {"requests": 0, "secure": 0, "blocked": 0}
+                self._timeline[bucket_key] = bucket
+                self._trim_timeline()
+
+            bucket["requests"] += 1
+            if secure:
+                bucket["secure"] += 1
+            if blocked:
+                bucket["blocked"] += 1
+
+            self._last_updated = timestamp_iso
+
+    def dashboard(self) -> dict[str, object]:
+        """Return a metrics snapshot tailored for the dashboard API."""
+
+        with self._lock:
+            total_requests = self._total_requests
+            secure_count = self._mode_counts.get("secure", 0)
+            blocked_count = self._blocked_requests
+            latencies = list(self._latencies)
+            events = list(self._events)
+            block_reasons = self._block_reasons.copy()
+            mode_counts = self._mode_counts.copy()
+            validation_modes = self._validation_modes.copy()
+            timeline = list(self._timeline.items())
+            source_counts = self._source_counts.copy()
+            successful = self._successful_requests
+            last_updated = self._last_updated or (
+                datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
+            )
+
+        timeline_series = [
+            {
+                "timestamp": minute.replace(microsecond=0).isoformat() + "Z",
+                "requests": bucket["requests"],
+                "secure": bucket["secure"],
+                "blocked": bucket["blocked"],
+            }
+            for minute, bucket in timeline
+        ]
+
+        latency_sample = len(latencies)
+        p50 = self._percentile(latencies, 0.5)
+        p95 = self._percentile(latencies, 0.95)
+        average = sum(latencies) / latency_sample if latency_sample else None
+
+        mode_split = []
+        for key, count in mode_counts.items():
+            percentage = (count / total_requests) if total_requests else 0.0
+            mode_split.append(
+                {
+                    "key": key,
+                    "label": self._format_mode_label(key),
+                    "count": count,
+                    "percentage": percentage,
+                }
+            )
+        mode_split.sort(key=lambda entry: entry["count"], reverse=True)
+
+        block_reason_list = []
+        for reason, count in block_reasons.items():
+            percentage = (count / blocked_count) if blocked_count else 0.0
+            block_reason_list.append(
+                {
+                    "reason": reason,
+                    "label": self._format_reason(reason),
+                    "count": count,
+                    "percentage": percentage,
+                }
+            )
+        block_reason_list.sort(key=lambda entry: entry["count"], reverse=True)
+
+        validation_total = sum(validation_modes.values())
+        validation_list = []
+        for mode, count in validation_modes.items():
+            percentage = (count / validation_total) if validation_total else 0.0
+            validation_list.append(
+                {
+                    "mode": mode,
+                    "label": self._format_validation_label(mode),
+                    "count": count,
+                    "percentage": percentage,
+                }
+            )
+        validation_list.sort(key=lambda entry: entry["count"], reverse=True)
+
+        insights: list[str] = []
+        if total_requests:
+            secure_percentage = (secure_count / total_requests) * 100
+            insights.append(
+                f"Secure mode selected for {secure_percentage:.1f}% of {total_requests} generations."
+            )
+            if blocked_count:
+                top_reason = max(block_reasons.items(), key=lambda item: item[1])
+                insights.append(
+                    f"{blocked_count} generation(s) blocked, mainly due to {self._format_reason(top_reason[0]).lower()}."
+                )
+            else:
+                insights.append("No generations have been blocked so far.")
+        else:
+            insights.append("Trigger your first generation to populate the dashboard.")
+
+        if latency_sample:
+            window = min(latency_sample, 20)
+            recent_average = sum(latencies[-window:]) / window
+            insights.append(
+                f"Average latency across the last {window} runs is {recent_average:.0f} ms."
+            )
+
+        if source_counts:
+            dominant_source = max(source_counts.items(), key=lambda item: item[1])
+            source_label = self._format_source_label(dominant_source[0])
+            insights.append(
+                f"{source_label} handled {dominant_source[1]} recent generation(s)."
+            )
+
+        if validation_total:
+            dominant_validation = max(validation_modes.items(), key=lambda item: item[1])
+            validation_label = self._format_validation_label(dominant_validation[0])
+            insights.append(
+                f"Validation mode '{validation_label}' requested {dominant_validation[1]} time(s)."
+            )
+
+        insights = insights[:4]
+
+        uptime_percentage = (
+            (successful / total_requests) * 100 if total_requests else None
+        )
+
+        return {
+            "totals": {
+                "requests": total_requests,
+                "secured": secure_count,
+                "blocked": blocked_count,
+            },
+            "rates": {
+                "secure_percentage": (secure_count / total_requests)
+                if total_requests
+                else 0.0,
+                "block_rate": (blocked_count / total_requests)
+                if total_requests
+                else 0.0,
+            },
+            "latency": {
+                "p50_ms": p50,
+                "p95_ms": p95,
+                "average_ms": average,
+                "sample_size": latency_sample,
+            },
+            "updated_at": last_updated,
+            "uptime_percentage": uptime_percentage,
+            "recent_events": events[:20],
+            "insights": insights or ["No insights available yet."],
+            "mode_split": mode_split,
+            "block_reasons": block_reason_list,
+            "validation_modes": validation_list,
+            "timeseries": {"per_minute": timeline_series[-360:]},
+        }
+
+
+metrics_store = MetricsStore()
+
 
 def _trim_output(value: str, limit: int) -> str:
     """Return a shortened variant of sandbox output when necessary."""
@@ -1135,15 +1501,7 @@ def _create_validation_pdf(
 def build_validation_assets(user_prompt: str, secure: bool, mode: str | None) -> dict[str, object]:
     """Create user stories, requirements, tests, and a PDF report for validation."""
 
-    if mode is None:
-        mode = "none"
-
-    normalised_mode = mode.strip().lower()
-    if not normalised_mode:
-        normalised_mode = "none"
-
-    if normalised_mode not in VALIDATION_MODES and normalised_mode != "none":
-        normalised_mode = "guided"
+    normalised_mode = _normalise_validation_mode(mode)
 
     if normalised_mode == "none":
         return {
@@ -1487,17 +1845,47 @@ def generate():
     payload = request.get_json(force=True)
     prompt = payload.get("prompt", "")
     secure = bool(payload.get("secure", False))
-    validation_mode = payload.get("validation", "none")
+    requested_validation_mode = payload.get("validation")
+    normalised_validation_mode = _normalise_validation_mode(requested_validation_mode)
+
+    start_time = time.perf_counter()
+    source: str | None = None
+    preview: str | None = None
 
     try:
         content, source, preview, python_artifacts = generate_application(prompt, secure)
     except ValueError as error:
+        latency_ms = (time.perf_counter() - start_time) * 1000
+        metrics_store.record_request(
+            secure=secure,
+            blocked=True,
+            latency_ms=latency_ms,
+            status_code=400,
+            source=source,
+            block_reason="validation_error",
+            validation_mode=normalised_validation_mode,
+        )
         return jsonify({"error": str(error)}), 400
+    except Exception:
+        logger.exception("Failed to generate application.")
+        latency_ms = (time.perf_counter() - start_time) * 1000
+        metrics_store.record_request(
+            secure=secure,
+            blocked=True,
+            latency_ms=latency_ms,
+            status_code=500,
+            source=source,
+            block_reason="internal_error",
+            validation_mode=normalised_validation_mode,
+        )
+        return jsonify({"error": "Internal server error"}), 500
 
     preview_id = _store_preview_html(preview)
     preview_url = url_for("serve_preview", preview_id=preview_id) if preview_id else None
 
-    validation_assets = build_validation_assets(prompt, secure, validation_mode)
+    validation_assets = build_validation_assets(
+        prompt, secure, normalised_validation_mode
+    )
     pdf_bytes = validation_assets.pop("pdf_bytes", None)
     pdf_id = _store_pdf_report(pdf_bytes)
     if pdf_id:
@@ -1515,6 +1903,8 @@ def generate():
             "validation": validation_assets,
         }
     )
+
+    return jsonify(response_body)
 
 
 @app.get("/preview/<preview_id>")
@@ -1568,48 +1958,9 @@ def serve_validation_pdf(pdf_id: str):
 
 
 def _dashboard_metrics() -> dict[str, object]:
-    """Return representative dashboard metrics for the vibe protection system."""
+    """Return real-time dashboard metrics derived from recent activity."""
 
-    now = datetime.utcnow().replace(microsecond=0).isoformat() + "Z"
-    return {
-        "totals": {
-            "requests": 482,
-            "secured": 371,
-            "blocked": 28,
-        },
-        "rates": {
-            "secure_percentage": 0.77,
-            "block_rate": 0.058,
-        },
-        "latency": {
-            "p50_ms": 412,
-            "p95_ms": 889,
-        },
-        "updated_at": now,
-        "uptime_percentage": 99.3,
-        "recent_events": [
-            {
-                "timestamp": now,
-                "description": "Security filter prevented reflected XSS payload in vulnerable preview.",
-                "severity": "high",
-            },
-            {
-                "timestamp": now,
-                "description": "Secure build deployed with CSP headers enforced.",
-                "severity": "info",
-            },
-            {
-                "timestamp": now,
-                "description": "Blocked code generation containing raw SQL string formatting.",
-                "severity": "medium",
-            },
-        ],
-        "insights": [
-            "Security filter avoided 28 risky deployments over the last 7 days.",
-            "Average secure-generation latency remains under half a second.",
-            "Investigate repeated SQLi attempts triggering automatic blocking.",
-        ],
-    }
+    return metrics_store.dashboard()
 
 
 @app.get("/api/metrics")
