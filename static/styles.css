@@ -145,10 +145,60 @@ body {
   padding: 0 2.5rem;
 }
 
+.workspace-tabs {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin: 0 0 2.25rem;
+  padding: 0.5rem;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.72);
+  box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.06), 0 18px 35px rgba(15, 23, 42, 0.08);
+  backdrop-filter: blur(12px);
+}
+
+.workspace-tab {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--text-subtle);
+  font-weight: 600;
+  padding: 0.65rem 1.5rem;
+  border-radius: 999px;
+  font-size: 0.95rem;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+}
+
+.workspace-tab:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35);
+}
+
+.workspace-tab:is(:hover, :focus-visible) {
+  color: #1d4ed8;
+}
+
+.workspace-tab.is-active {
+  background: linear-gradient(135deg, rgba(29, 78, 216, 0.18), rgba(56, 189, 248, 0.22));
+  color: #0f172a;
+  box-shadow: inset 0 0 0 1px rgba(29, 78, 216, 0.35);
+}
+
 .workspace-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
   gap: 1.75rem;
+  margin-bottom: 2.5rem;
+}
+
+.tab-panel {
+  display: none;
+}
+
+.tab-panel.is-active {
+  display: grid;
 }
 
 .panel {
@@ -1108,11 +1158,45 @@ body {
 .uml-diagram {
   width: 100%;
   height: 420px;
-  border-radius: 16px;
+  border-radius: 18px;
   border: 1px solid rgba(148, 163, 184, 0.25);
-  background: radial-gradient(circle at 25% 20%, rgba(30, 64, 175, 0.3), transparent 55%),
-    radial-gradient(circle at 70% 80%, rgba(22, 163, 74, 0.25), transparent 60%),
-    rgba(15, 23, 42, 0.6);
+  background: radial-gradient(circle at 12% 18%, rgba(59, 130, 246, 0.25), transparent 55%),
+    radial-gradient(circle at 82% 78%, rgba(16, 185, 129, 0.25), transparent 55%),
+    linear-gradient(145deg, rgba(15, 23, 42, 0.95), rgba(30, 41, 59, 0.92));
+  box-shadow: inset 0 0 0 1px rgba(148, 163, 184, 0.1);
+}
+
+.uml-lane-body,
+.uml-lane-line,
+.uml-lane-label-bg,
+.uml-lane-label {
+  pointer-events: none;
+}
+
+.uml-lane-body {
+  fill: rgba(15, 23, 42, 0.65);
+  stroke: rgba(148, 163, 184, 0.18);
+  stroke-width: 1.5px;
+}
+
+.uml-lane-line {
+  stroke: rgba(148, 163, 184, 0.35);
+  stroke-width: 1.4px;
+  stroke-dasharray: 6 6;
+}
+
+.uml-lane-label-bg {
+  fill: rgba(15, 23, 42, 0.92);
+  stroke: rgba(148, 163, 184, 0.3);
+  stroke-width: 1.2px;
+}
+
+.uml-lane-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  fill: rgba(226, 232, 240, 0.85);
 }
 
 .uml-sidecar {
@@ -1189,17 +1273,26 @@ body {
 }
 
 .uml-edge {
-  stroke: rgba(148, 163, 184, 0.55);
-  stroke-width: 2;
+  stroke: rgba(148, 163, 184, 0.65);
+  stroke-width: 2.1px;
   fill: none;
-  opacity: 0.85;
+  opacity: 0.92;
   transition: stroke 0.2s ease, opacity 0.2s ease, stroke-width 0.2s ease;
+  stroke-linecap: round;
 }
 
 .uml-edge.active {
   stroke: #38bdf8;
-  stroke-width: 3;
+  stroke-width: 2.6px;
   opacity: 1;
+}
+
+.uml-arrowhead {
+  fill: rgba(148, 163, 184, 0.8);
+}
+
+.uml-arrowhead-active {
+  fill: #38bdf8;
 }
 
 .uml-node {
@@ -1208,82 +1301,83 @@ body {
 }
 
 .uml-node rect {
-  rx: 12px;
-  ry: 12px;
-  width: 180px;
-  height: 72px;
-  x: -90px;
-  y: -36px;
-  fill: rgba(255, 255, 255, 0.95);
-  stroke: rgba(59, 130, 246, 0.35);
-  stroke-width: 1.5px;
-  filter: drop-shadow(0 16px 35px rgba(15, 23, 42, 0.2));
+  rx: 16px;
+  ry: 16px;
+  width: 200px;
+  height: 84px;
+  x: -100px;
+  y: -42px;
+  fill: rgba(15, 23, 42, 0.88);
+  stroke: rgba(148, 163, 184, 0.45);
+  stroke-width: 1.6px;
+  filter: drop-shadow(0 20px 40px rgba(15, 23, 42, 0.45));
+  transition: stroke 0.2s ease, stroke-width 0.2s ease, filter 0.2s ease;
 }
 
 .uml-node text {
   font-size: 0.9rem;
   text-anchor: middle;
-  fill: #0f172a;
+  fill: rgba(226, 232, 240, 0.95);
   pointer-events: none;
 }
 
 .uml-node .uml-risk-label {
   font-size: 0.75rem;
-  fill: rgba(30, 64, 175, 0.75);
+  fill: rgba(148, 197, 255, 0.85);
 }
 
 .uml-node:hover {
-  transform: translateY(-2px);
+  transform: translateY(-3px);
 }
 
 .uml-node.active rect {
-  stroke-width: 2.2px;
-  filter: drop-shadow(0 18px 45px rgba(14, 165, 233, 0.35));
+  stroke-width: 2.6px;
+  filter: drop-shadow(0 22px 48px rgba(59, 130, 246, 0.35));
 }
 
 .uml-node.risk-low rect {
   stroke: rgba(16, 185, 129, 0.75);
-  fill: rgba(16, 185, 129, 0.12);
+  fill: rgba(16, 185, 129, 0.14);
 }
 
 .uml-node.risk-medium rect {
-  stroke: rgba(245, 158, 11, 0.75);
-  fill: rgba(245, 158, 11, 0.12);
+  stroke: rgba(245, 158, 11, 0.8);
+  fill: rgba(245, 158, 11, 0.16);
 }
 
 .uml-node.risk-high rect {
-  stroke: rgba(249, 115, 22, 0.85);
-  fill: rgba(249, 115, 22, 0.14);
+  stroke: rgba(249, 115, 22, 0.9);
+  fill: rgba(249, 115, 22, 0.2);
 }
 
 .uml-node.risk-critical rect {
-  stroke: rgba(239, 68, 68, 0.9);
-  fill: rgba(239, 68, 68, 0.18);
+  stroke: rgba(239, 68, 68, 0.95);
+  fill: rgba(239, 68, 68, 0.24);
 }
 
 .uml-node.risk-low.active rect,
 .uml-node.risk-medium.active rect,
 .uml-node.risk-high.active rect,
 .uml-node.risk-critical.active rect {
-  stroke-width: 2.6px;
+  stroke-width: 2.9px;
 }
 
 .uml-node.active text {
-  fill: #1d4ed8;
+  fill: #f8fafc;
 }
 
 .uml-node.active .uml-risk-label {
-  fill: rgba(37, 99, 235, 0.75);
+  fill: rgba(191, 219, 254, 0.95);
 }
 
 .uml-node.risk-critical text,
 .uml-node.risk-high text {
-  fill: #0f172a;
+  fill: #f9fafb;
 }
 
 .uml-node.risk-critical .uml-risk-label,
 .uml-node.risk-high .uml-risk-label {
-  fill: rgba(76, 29, 149, 0.55);
+  fill: rgba(254, 226, 226, 0.9);
 }
 
 .token-cloud {

@@ -43,6 +43,8 @@ const umlDetailsRisk = document.getElementById("uml-details-risk");
 const umlDetailsDescription = document.getElementById("uml-details-description");
 const umlDetailsNotes = document.getElementById("uml-details-notes");
 const umlInsights = document.getElementById("uml-insights");
+const tabTriggers = document.querySelectorAll(".workspace-tab");
+const tabPanels = document.querySelectorAll(".tab-panel");
 
 const defaultPreviewMessage = previewMessage.textContent;
 const defaultValidationMessage = validationEmpty ? validationEmpty.textContent : "";
@@ -56,9 +58,74 @@ const RISK_RANK = {
 };
 
 const UML_COLUMNS = ["actor", "interface", "service", "data", "external"];
+const UML_COLUMN_DETAILS = {
+  actor: { label: "Actors" },
+  interface: { label: "User Experience" },
+  service: { label: "Services" },
+  data: { label: "Data" },
+  external: { label: "External Systems" },
+};
 
 let currentUmlModel = null;
 let activeUmlNodeId = null;
+
+function activateTab(trigger) {
+  if (!trigger) {
+    return;
+  }
+
+  const targetId = trigger.getAttribute("aria-controls");
+  const targetPanel = targetId ? document.getElementById(targetId) : null;
+  if (!targetPanel) {
+    return;
+  }
+
+  tabTriggers.forEach((button) => {
+    const isActive = button === trigger;
+    button.classList.toggle("is-active", isActive);
+    button.setAttribute("aria-selected", isActive ? "true" : "false");
+    button.setAttribute("tabindex", isActive ? "0" : "-1");
+  });
+
+  tabPanels.forEach((panel) => {
+    const isActive = panel === targetPanel;
+    panel.classList.toggle("is-active", isActive);
+    panel.setAttribute("aria-hidden", isActive ? "false" : "true");
+  });
+}
+
+if (tabTriggers.length && tabPanels.length) {
+  const tabArray = Array.from(tabTriggers);
+  tabPanels.forEach((panel) => {
+    const isActive = panel.classList.contains("is-active");
+    panel.setAttribute("aria-hidden", isActive ? "false" : "true");
+  });
+
+  tabArray.forEach((trigger) => {
+    if (!trigger.classList.contains("is-active")) {
+      trigger.setAttribute("aria-selected", "false");
+      trigger.setAttribute("tabindex", "-1");
+    } else {
+      trigger.setAttribute("aria-selected", "true");
+      trigger.setAttribute("tabindex", "0");
+    }
+
+    trigger.addEventListener("click", () => activateTab(trigger));
+    trigger.addEventListener("keydown", (event) => {
+      if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") {
+        return;
+      }
+
+      event.preventDefault();
+      const currentIndex = tabArray.indexOf(trigger);
+      const direction = event.key === "ArrowRight" ? 1 : -1;
+      const nextIndex = (currentIndex + direction + tabArray.length) % tabArray.length;
+      const nextTrigger = tabArray[nextIndex];
+      activateTab(nextTrigger);
+      nextTrigger.focus();
+    });
+  });
+}
 
 function clearChildren(node) {
   if (!node) {
@@ -1003,6 +1070,10 @@ function applyUmlHighlight(nodeId) {
     const connected =
       nodeId && (edge.dataset.source === nodeId || edge.dataset.target === nodeId);
     edge.classList.toggle("active", Boolean(connected));
+    edge.setAttribute(
+      "marker-end",
+      connected ? "url(#uml-arrowhead-active)" : "url(#uml-arrowhead)",
+    );
   });
 }
 
@@ -1066,11 +1137,6 @@ function renderUmlDiagram(model) {
     umlEmpty.classList.add("hidden");
   }
 
-  const bounds = umlDiagram.getBoundingClientRect();
-  const width = Math.max(bounds.width, 720);
-  const height = Math.max(bounds.height, 360);
-  umlDiagram.setAttribute("viewBox", `0 0 ${width} ${height}`);
-
   const columns = new Map();
   model.nodes.forEach((node) => {
     const column = UML_COLUMNS.includes(node.type) ? node.type : "service";
@@ -1082,18 +1148,113 @@ function renderUmlDiagram(model) {
 
   const activeColumns = UML_COLUMNS.filter((column) => columns.has(column));
   const columnCount = activeColumns.length || 1;
+  const bounds = umlDiagram.getBoundingClientRect();
+  let width = Math.max(bounds.width, 720);
+  width = Math.max(width, columnCount * 240);
+  const height = Math.max(bounds.height, 360);
+  umlDiagram.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  const laneSpacing = width / columnCount;
+  const laneLabelTop = 24;
+  const laneLabelHeight = 34;
+  const laneBodyTop = laneLabelTop + laneLabelHeight + 18;
+  const laneBottomPadding = 56;
+  const nodeAreaTop = laneBodyTop + 28;
+  const nodeAreaBottom = 72;
+  const nodeAreaHeight = Math.max(120, height - nodeAreaTop - nodeAreaBottom);
+
+  const namespace = "http://www.w3.org/2000/svg";
+  const defs = document.createElementNS(namespace, "defs");
+
+  const arrowDefault = document.createElementNS(namespace, "marker");
+  arrowDefault.setAttribute("id", "uml-arrowhead");
+  arrowDefault.setAttribute("viewBox", "0 0 12 12");
+  arrowDefault.setAttribute("refX", "10");
+  arrowDefault.setAttribute("refY", "6");
+  arrowDefault.setAttribute("markerWidth", "12");
+  arrowDefault.setAttribute("markerHeight", "12");
+  arrowDefault.setAttribute("orient", "auto");
+  const arrowDefaultPath = document.createElementNS(namespace, "path");
+  arrowDefaultPath.setAttribute("d", "M2 2 L10 6 L2 10 Z");
+  arrowDefaultPath.setAttribute("class", "uml-arrowhead");
+  arrowDefault.appendChild(arrowDefaultPath);
+  defs.appendChild(arrowDefault);
+
+  const arrowActive = document.createElementNS(namespace, "marker");
+  arrowActive.setAttribute("id", "uml-arrowhead-active");
+  arrowActive.setAttribute("viewBox", "0 0 12 12");
+  arrowActive.setAttribute("refX", "10");
+  arrowActive.setAttribute("refY", "6");
+  arrowActive.setAttribute("markerWidth", "12");
+  arrowActive.setAttribute("markerHeight", "12");
+  arrowActive.setAttribute("orient", "auto");
+  const arrowActivePath = document.createElementNS(namespace, "path");
+  arrowActivePath.setAttribute("d", "M2 2 L10 6 L2 10 Z");
+  arrowActivePath.setAttribute("class", "uml-arrowhead-active");
+  arrowActive.appendChild(arrowActivePath);
+  defs.appendChild(arrowActive);
+
+  umlDiagram.appendChild(defs);
+
+  const lanesGroup = document.createElementNS(namespace, "g");
+  lanesGroup.classList.add("uml-lanes");
+  umlDiagram.appendChild(lanesGroup);
 
   activeColumns.forEach((column, index) => {
     const columnNodes = columns.get(column) || [];
-    const x = Math.round(((index + 1) * width) / (columnCount + 1));
-    const step = height / (columnNodes.length + 1);
+    const laneCentre = laneSpacing * index + laneSpacing / 2;
+    const laneWidth = Math.max(180, Math.min(280, laneSpacing - 24));
+    const laneRectHeight = Math.max(160, height - laneBodyTop - laneBottomPadding);
+
+    const laneGroup = document.createElementNS(namespace, "g");
+    laneGroup.classList.add("uml-lane");
+    laneGroup.dataset.column = column;
+
+    const laneRect = document.createElementNS(namespace, "rect");
+    laneRect.classList.add("uml-lane-body");
+    laneRect.setAttribute("x", laneCentre - laneWidth / 2);
+    laneRect.setAttribute("y", laneBodyTop);
+    laneRect.setAttribute("width", laneWidth);
+    laneRect.setAttribute("height", laneRectHeight);
+    laneRect.setAttribute("rx", "22");
+    laneRect.setAttribute("ry", "22");
+    laneGroup.appendChild(laneRect);
+
+    const laneLine = document.createElementNS(namespace, "line");
+    laneLine.classList.add("uml-lane-line");
+    laneLine.setAttribute("x1", laneCentre);
+    laneLine.setAttribute("x2", laneCentre);
+    laneLine.setAttribute("y1", laneBodyTop);
+    laneLine.setAttribute("y2", laneBodyTop + laneRectHeight);
+    laneGroup.appendChild(laneLine);
+
+    const labelBackground = document.createElementNS(namespace, "rect");
+    labelBackground.classList.add("uml-lane-label-bg");
+    labelBackground.setAttribute("x", laneCentre - laneWidth / 2);
+    labelBackground.setAttribute("y", laneLabelTop);
+    labelBackground.setAttribute("width", laneWidth);
+    labelBackground.setAttribute("height", laneLabelHeight);
+    labelBackground.setAttribute("rx", "14");
+    labelBackground.setAttribute("ry", "14");
+    laneGroup.appendChild(labelBackground);
+
+    const label = document.createElementNS(namespace, "text");
+    label.classList.add("uml-lane-label");
+    label.textContent = (UML_COLUMN_DETAILS[column] && UML_COLUMN_DETAILS[column].label) || capitalise(column);
+    label.setAttribute("x", laneCentre);
+    label.setAttribute("y", laneLabelTop + laneLabelHeight / 2 + 2);
+    label.setAttribute("text-anchor", "middle");
+    label.setAttribute("dominant-baseline", "middle");
+    laneGroup.appendChild(label);
+
+    lanesGroup.appendChild(laneGroup);
+
+    const step = columnNodes.length ? nodeAreaHeight / (columnNodes.length + 1) : nodeAreaHeight / 2;
     columnNodes.forEach((node, position) => {
-      const y = Math.round(step * (position + 1));
-      node.position = { x, y };
+      const y = Math.round(nodeAreaTop + step * (position + 1));
+      node.position = { x: Math.round(laneCentre), y };
     });
   });
 
-  const namespace = "http://www.w3.org/2000/svg";
   const nodeById = new Map(model.nodes.map((node) => [node.id, node]));
 
   model.edges.forEach((edge) => {
@@ -1108,6 +1269,7 @@ function renderUmlDiagram(model) {
     const d = `M${source.position.x} ${source.position.y} C ${midX} ${source.position.y}, ${midX} ${target.position.y}, ${target.position.x} ${target.position.y}`;
     path.setAttribute("d", d);
     path.classList.add("uml-edge");
+    path.setAttribute("marker-end", "url(#uml-arrowhead)");
     path.dataset.source = source.id;
     path.dataset.target = target.id;
     umlDiagram.appendChild(path);

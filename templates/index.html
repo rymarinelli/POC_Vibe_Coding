@@ -34,7 +34,59 @@
       </div>
     </header>
     <main class="app-shell">
-      <section class="workspace-grid">
+      <nav class="workspace-tabs" role="tablist" aria-label="Workspace sections">
+        <button
+          id="tab-generation-trigger"
+          class="workspace-tab is-active"
+          type="button"
+          role="tab"
+          aria-controls="tab-generation"
+          aria-selected="true"
+        >
+          Code Generation
+        </button>
+        <button
+          id="tab-sandboxing-trigger"
+          class="workspace-tab"
+          type="button"
+          role="tab"
+          aria-controls="tab-sandboxing"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          Sandboxing
+        </button>
+        <button
+          id="tab-validation-trigger"
+          class="workspace-tab"
+          type="button"
+          role="tab"
+          aria-controls="tab-validation"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          Validation
+        </button>
+        <button
+          id="tab-project-trigger"
+          class="workspace-tab"
+          type="button"
+          role="tab"
+          aria-controls="tab-project"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          Project Management
+        </button>
+      </nav>
+
+      <section
+        id="tab-generation"
+        class="workspace-grid tab-panel is-active"
+        role="tabpanel"
+        aria-labelledby="tab-generation-trigger"
+        aria-hidden="false"
+      >
         <article class="panel generator-panel">
           <h2 class="panel-title">Generate application</h2>
           <p class="panel-description">
@@ -109,9 +161,72 @@
             >Open in isolated sandbox</a>
           </div>
         </article>
+        <article class="panel prompt-panel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">Prompt intelligence</h2>
+              <p class="panel-subtitle">Token weighting and recent history keep iterations traceable.</p>
+            </div>
+          </header>
+          <section>
+            <h3 class="panel-subheading">Keyword emphasis</h3>
+            <ul id="prompt-token-list" class="token-cloud"></ul>
+          </section>
+          <section>
+            <h3 class="panel-subheading">Recent prompts</h3>
+            <ul id="prompt-history" class="history-list"></ul>
+          </section>
+        </article>
       </section>
 
-      <section class="workspace-grid">
+      <section
+        id="tab-sandboxing"
+        class="workspace-grid tab-panel"
+        role="tabpanel"
+        aria-labelledby="tab-sandboxing-trigger"
+        aria-hidden="true"
+      >
+        <article class="panel sandbox-panel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">Sandbox enforcement</h2>
+              <p class="panel-subtitle">Review guardrails across Python, shell, and other generated snippets.</p>
+            </div>
+            <div id="sandbox-state" class="preview-pill muted">No artefacts detected</div>
+          </header>
+          <p id="sandbox-empty" class="sandbox-empty">
+            Sandbox analysis will appear after generation when code fences are detected.
+          </p>
+          <div id="sandbox-content" class="sandbox-content hidden">
+            <p id="sandbox-summary" class="sandbox-summary"></p>
+            <section class="sandbox-section">
+              <h3>Guardrail activity</h3>
+              <ul id="sandbox-guardrails" class="sandbox-guardrails"></ul>
+            </section>
+            <section class="sandbox-section">
+              <h3>Language breakdown</h3>
+              <div id="sandbox-languages" class="sandbox-language-grid"></div>
+            </section>
+          </div>
+        </article>
+        <article class="panel policy-panel">
+          <header class="panel-header">
+            <div>
+              <h2 class="panel-title">Sandbox rule set</h2>
+              <p class="panel-subtitle">Guardrails applied to every generation and replay.</p>
+            </div>
+          </header>
+          <ul id="rule-list" class="rule-list"></ul>
+        </article>
+      </section>
+
+      <section
+        id="tab-validation"
+        class="workspace-grid tab-panel"
+        role="tabpanel"
+        aria-labelledby="tab-validation-trigger"
+        aria-hidden="true"
+      >
         <article class="panel validation-panel">
           <header class="panel-header">
             <div>
@@ -158,32 +273,6 @@
             </footer>
           </div>
         </article>
-        <article class="panel sandbox-panel">
-          <header class="panel-header">
-            <div>
-              <h2 class="panel-title">Sandbox enforcement</h2>
-              <p class="panel-subtitle">Review guardrails across Python, shell, and other generated snippets.</p>
-            </div>
-            <div id="sandbox-state" class="preview-pill muted">No artefacts detected</div>
-          </header>
-          <p id="sandbox-empty" class="sandbox-empty">
-            Sandbox analysis will appear after generation when code fences are detected.
-          </p>
-          <div id="sandbox-content" class="sandbox-content hidden">
-            <p id="sandbox-summary" class="sandbox-summary"></p>
-            <section class="sandbox-section">
-              <h3>Guardrail activity</h3>
-              <ul id="sandbox-guardrails" class="sandbox-guardrails"></ul>
-            </section>
-            <section class="sandbox-section">
-              <h3>Language breakdown</h3>
-              <div id="sandbox-languages" class="sandbox-language-grid"></div>
-            </section>
-          </div>
-        </article>
-      </section>
-
-      <section class="workspace-grid">
         <article class="panel architecture-panel">
           <header class="panel-header">
             <div>
@@ -214,6 +303,15 @@
             </div>
           </div>
         </article>
+      </section>
+
+      <section
+        id="tab-project"
+        class="workspace-grid tab-panel"
+        role="tabpanel"
+        aria-labelledby="tab-project-trigger"
+        aria-hidden="true"
+      >
         <article class="panel dependency-panel">
           <header class="panel-header">
             <div>
@@ -232,31 +330,6 @@
             <ol id="commit-list" class="commit-timeline"></ol>
             <p id="commit-empty" class="empty-state">No commit plan generated yet.</p>
           </section>
-        </article>
-        <article class="panel prompt-panel">
-          <header class="panel-header">
-            <div>
-              <h2 class="panel-title">Prompt intelligence</h2>
-              <p class="panel-subtitle">Token weighting and recent history keep iterations traceable.</p>
-            </div>
-          </header>
-          <section>
-            <h3 class="panel-subheading">Keyword emphasis</h3>
-            <ul id="prompt-token-list" class="token-cloud"></ul>
-          </section>
-          <section>
-            <h3 class="panel-subheading">Recent prompts</h3>
-            <ul id="prompt-history" class="history-list"></ul>
-          </section>
-        </article>
-        <article class="panel policy-panel">
-          <header class="panel-header">
-            <div>
-              <h2 class="panel-title">Sandbox rule set</h2>
-              <p class="panel-subtitle">Guardrails applied to every generation and replay.</p>
-            </div>
-          </header>
-          <ul id="rule-list" class="rule-list"></ul>
         </article>
       </section>
     </main>
