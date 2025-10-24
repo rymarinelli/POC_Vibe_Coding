@@ -583,11 +583,35 @@ def build_generation_prompt(user_prompt: str, secure: bool) -> str:
         "You are a specialist assistant that creates small web applications from requirements. "
         f"Generate a {scenario} application concept. {goals} "
         "Return a concise explanation followed by the complete code.\n\n"
+        "Always provide any runnable HTML within a full <!DOCTYPE html> document so it can be rendered in a sandbox.\n\n"
         f"User requirements: {user_prompt.strip()}"
     )
 
 
-def _generate_with_local_model(user_prompt: str, secure: bool) -> str | None:
+def build_preview_prompt(user_prompt: str, secure: bool) -> str:
+    """Create an instruction for the local model to emit a renderable HTML document."""
+
+    scenario = "secure" if secure else "intentionally vulnerable"
+    tone = (
+        "Follow defensive coding practices, ship accessibility affordances, and avoid unsafe inline JS."
+        if secure
+        else "Demonstrate unsafe behaviours clearly labelled as intentionally vulnerable."
+    )
+    return (
+        "You are a frontend generator that emits complete single-page applications. "
+        f"Produce a {scenario} HTML document matching the requirements. {tone} "
+        "Respond with ONLY a full <!DOCTYPE html> document that can be rendered directly in an iframe."
+        " Inline CSS and JavaScript are allowed. Do not add Markdown, annotations, or explanations.\n\n"
+        f"User requirements: {user_prompt.strip()}"
+    )
+
+
+def _generate_with_local_model(
+    user_prompt: str,
+    secure: bool,
+    *,
+    prompt_override: str | None = None,
+) -> str | None:
     """Generate the application using an on-disk Hugging Face model."""
 
     resources = _load_local_model()
@@ -595,7 +619,7 @@ def _generate_with_local_model(user_prompt: str, secure: bool) -> str | None:
         return None
 
     tokenizer, model, device, torch = resources
-    prompt = build_generation_prompt(user_prompt, secure)
+    prompt = prompt_override or build_generation_prompt(user_prompt, secure)
 
     inputs = tokenizer(
         prompt,
@@ -1709,6 +1733,16 @@ def generate_application(user_prompt: str, secure: bool) -> tuple[str, str, str 
     local_result = _generate_with_local_model(user_prompt, secure)
     if local_result:
         preview = _extract_preview_html(local_result)
+        if not preview:
+            preview_only = _generate_with_local_model(
+                user_prompt,
+                secure,
+                prompt_override=build_preview_prompt(user_prompt, secure),
+            )
+            preview = _extract_preview_html(preview_only) if preview_only else None
+            if preview_only and preview:
+                separator = "\n\n" if not local_result.endswith("\n") else "\n"
+                local_result = f"{local_result.rstrip()}{separator}{preview_only.strip()}"
         return local_result, "local_model", preview
 
     fallback, preview = _generate_local_stub(user_prompt, secure)
