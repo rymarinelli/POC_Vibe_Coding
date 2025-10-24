@@ -9,6 +9,7 @@ Inference API.
 ## Features
 
 - Deterministic generation powered by an on-disk Hugging Face model (`microsoft/CodeGPT-small-py` by default).
+- Embedded offline builder that synthesises runnable HTML apps when a local model is unavailable.
 - Security filter toggle that asks the model for either a secure or deliberately vulnerable implementation.
 - Modern single-page UI with clear mode indicators, formatted output panel, and a live preview that renders generated HTML when available.
 - Deterministic local-only operation that never makes network calls once the model is cached.

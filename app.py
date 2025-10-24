@@ -606,17 +606,570 @@ def build_preview_prompt(user_prompt: str, secure: bool) -> str:
     )
 
 
+def _generate_programmatic_local_application(
+    user_prompt: str,
+    secure: bool,
+    *,
+    preview_only: bool = False,
+) -> str:
+    """Synthesize a runnable application when a local LLM is unavailable."""
+
+    plain_prompt = " ".join(user_prompt.split()).strip() or "New application concept"
+    safe_prompt = html.escape(plain_prompt)
+    sentences = _split_sentences(user_prompt)[:4]
+    if not sentences:
+        sentences = [f"Design an experience for {plain_prompt.lower()}."]
+
+    keyword_counts = Counter(_extract_tokens(user_prompt))
+    keywords: list[str] = []
+    for token, _count in keyword_counts.most_common():
+        if token not in keywords:
+            keywords.append(token)
+        if len(keywords) >= 6:
+            break
+
+    for fallback in ("workflow", "analytics", "report", "monitor", "insight", "automation"):
+        if len(keywords) >= 6:
+            break
+        if fallback not in keywords:
+            keywords.append(fallback)
+
+    capability_lines = []
+    for token in keywords[:5]:
+        readable = token.replace("_", " ").title()
+        if secure:
+            capability_lines.append(f"- Harden {readable} workflows with strong controls.")
+        else:
+            capability_lines.append(f"- Demonstrate risky behaviours around {readable} flows.")
+
+    owners = cycle(["Product", "Security", "Operations", "Engineering", "Compliance", "Research"])
+    secure_statuses = ["Planned", "In progress", "Quality review", "Launch-ready"]
+    insecure_statuses = ["Untriaged", "Backlog", "Blocked", "Released"]
+    statuses = secure_statuses if secure else insecure_statuses
+
+    backlog = []
+    for index, token in enumerate(keywords, start=1):
+        readable = token.replace("_", " ")
+        backlog.append(
+            {
+                "id": f"feature-{index}",
+                "title": readable.title(),
+                "owner": next(owners),
+                "status": statuses[(index - 1) % len(statuses)],
+                "summary": (
+                    f"Establish defensive guardrails for {readable}."
+                    if secure
+                    else f"Prototype intentionally lax handling of {readable}."
+                ),
+            }
+        )
+
+    insight_lines: list[str] = []
+    for token in keywords[:4]:
+        readable = token.replace("_", " ")
+        category = _categorise_token(token)
+        if secure:
+            insight_lines.append(
+                f"Map {readable} flows to {category} guardrails and document coverage gaps."
+            )
+        else:
+            insight_lines.append(
+                f"Highlight how weak {readable} handling can be exploited in {category} scenarios."
+            )
+
+    if not insight_lines:
+        if secure:
+            insight_lines.append("Document authentication, data storage, and monitoring expectations.")
+        else:
+            insight_lines.append("Call out missing validation, monitoring, and access controls deliberately.")
+
+    tag_list = "".join(
+        f"<li>{html.escape(token.replace('_', ' ').title())}</li>" for token in keywords[:6]
+    )
+    insight_list = "".join(f"<li>{html.escape(line)}</li>" for line in insight_lines)
+
+    palette = (
+        {
+            "background": "#0f172a",
+            "panel": "#1e293b",
+            "card": "#111c32",
+            "text": "#f8fafc",
+            "muted": "#cbd5f5",
+            "accent": "#22d3ee",
+            "warning": "#facc15",
+        }
+        if secure
+        else {
+            "background": "#1b0a0a",
+            "panel": "#2b1616",
+            "card": "#371c1c",
+            "text": "#fde8e8",
+            "muted": "#fca5a5",
+            "accent": "#fb7185",
+            "warning": "#f87171",
+        }
+    )
+
+    mode_title = (
+        "Secure operations planner"
+        if secure
+        else "Intentionally vulnerable operations playground"
+    )
+
+    board_hint = (
+        "New ideas are escaped before rendering to keep the preview safe."
+        if secure
+        else "Warning: ideas render without sanitisation to expose XSS risk."
+    )
+
+    dataset = json.dumps(backlog, indent=2)
+
+    html_doc = textwrap.dedent(
+        f"""<!DOCTYPE html>
+<html lang=\"en\">
+  <head>
+    <meta charset=\"utf-8\" />
+    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" />
+    <title>{mode_title} – {safe_prompt}</title>
+    <style>
+      :root {{
+        color-scheme: dark;
+      }}
+      * {{
+        box-sizing: border-box;
+      }}
+      body {{
+        margin: 0;
+        min-height: 100vh;
+        font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+        background: {palette["background"]};
+        color: {palette["text"]};
+        display: flex;
+        flex-direction: column;
+        gap: 2rem;
+      }}
+      header {{
+        padding: 2.5rem clamp(1.5rem, 5vw, 4rem) 1.5rem;
+        background: linear-gradient(140deg, {palette["panel"]}, {palette["card"]});
+        border-bottom: 1px solid rgba(15, 23, 42, 0.4);
+        box-shadow: 0 18px 40px rgba(15, 23, 42, 0.35);
+      }}
+      h1 {{
+        margin: 0 0 0.5rem;
+        font-size: clamp(1.75rem, 3vw, 2.5rem);
+      }}
+      .subtitle {{
+        margin: 0;
+        font-size: 1rem;
+        color: {palette["muted"]};
+        max-width: 65ch;
+      }}
+      main {{
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+        gap: 1.75rem;
+        padding: 0 clamp(1.5rem, 5vw, 4rem) 3rem;
+      }}
+      section {{
+        background: {palette["panel"]};
+        border-radius: 20px;
+        border: 1px solid rgba(148, 163, 184, 0.18);
+        padding: 1.5rem;
+        box-shadow: 0 30px 50px rgba(2, 6, 23, 0.35);
+      }}
+      section h2 {{
+        margin-top: 0;
+        margin-bottom: 0.75rem;
+        font-size: 1.2rem;
+      }}
+      .tag-list {{
+        list-style: none;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        padding: 0;
+        margin: 0;
+      }}
+      .tag-list li {{
+        padding: 0.25rem 0.6rem;
+        border-radius: 999px;
+        background: rgba(34, 211, 238, 0.16);
+        border: 1px solid rgba(34, 211, 238, 0.35);
+        color: {palette["accent"]};
+        font-size: 0.85rem;
+        letter-spacing: 0.01em;
+      }}
+      .insights {{
+        padding-left: 1.1rem;
+        margin: 0;
+        display: grid;
+        gap: 0.65rem;
+      }}
+      .board {{
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }}
+      .board-controls {{
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        align-items: center;
+        justify-content: space-between;
+      }}
+      .filter-group {{
+        display: flex;
+        gap: 0.35rem;
+      }}
+      .filter-group button {{
+        border-radius: 999px;
+        border: 1px solid rgba(148, 163, 184, 0.45);
+        background: transparent;
+        color: {palette["text"]};
+        padding: 0.4rem 0.9rem;
+        cursor: pointer;
+        font-size: 0.85rem;
+        transition: background 150ms ease, transform 150ms ease;
+      }}
+      .filter-group button.active {{
+        background: {palette["accent"]};
+        border-color: {palette["accent"]};
+        color: #041426;
+        transform: translateY(-1px);
+      }}
+      .status-summary {{
+        display: flex;
+        gap: 0.6rem;
+        font-size: 0.85rem;
+        color: {palette["muted"]};
+        flex-wrap: wrap;
+      }}
+      .board-list {{
+        list-style: none;
+        padding: 0;
+        margin: 0;
+        display: grid;
+        gap: 1rem;
+      }}
+      .card {{
+        border-radius: 16px;
+        background: {palette["card"]};
+        border: 1px solid rgba(148, 163, 184, 0.2);
+        padding: 1rem 1.25rem;
+        display: grid;
+        gap: 0.65rem;
+      }}
+      .card h3 {{
+        margin: 0;
+        font-size: 1.05rem;
+      }}
+      .card p {{
+        margin: 0;
+        line-height: 1.5;
+        color: {palette["muted"]};
+      }}
+      .card .meta {{
+        font-size: 0.85rem;
+      }}
+      .status-pill {{
+        align-self: flex-start;
+        padding: 0.25rem 0.75rem;
+        border-radius: 999px;
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        background: rgba(148, 163, 184, 0.2);
+        border: 1px solid rgba(148, 163, 184, 0.35);
+      }}
+      form {{
+        display: grid;
+        gap: 0.75rem;
+      }}
+      form label {{
+        display: grid;
+        gap: 0.35rem;
+        font-size: 0.9rem;
+      }}
+      input[type="text"], textarea, select {{
+        padding: 0.6rem 0.75rem;
+        border-radius: 12px;
+        border: 1px solid rgba(148, 163, 184, 0.35);
+        background: {palette["card"]};
+        color: {palette["text"]};
+        font-size: 0.95rem;
+      }}
+      textarea {{
+        min-height: 120px;
+        resize: vertical;
+      }}
+      button[type="submit"] {{
+        justify-self: flex-start;
+        padding: 0.55rem 1.4rem;
+        border-radius: 999px;
+        border: none;
+        background: {palette["accent"]};
+        color: #041426;
+        font-weight: 600;
+        letter-spacing: 0.03em;
+        cursor: pointer;
+      }}
+      .hint {{
+        font-size: 0.8rem;
+        color: {palette["warning"]};
+        margin: 0;
+      }}
+      .empty {{
+        padding: 1rem;
+        border-radius: 12px;
+        border: 1px dashed rgba(148, 163, 184, 0.45);
+        text-align: center;
+        color: {palette["muted"]};
+      }}
+      .hidden {{
+        display: none;
+      }}
+      @media (max-width: 720px) {{
+        header {{
+          padding: 2rem 1.25rem 1.25rem;
+        }}
+        main {{
+          padding: 0 1.25rem 2.5rem;
+        }}
+      }}
+    </style>
+  </head>
+  <body>
+    <header>
+      <h1>{mode_title}</h1>
+      <p class=\"subtitle\">Blueprint assembled for: {safe_prompt}</p>
+    </header>
+    <main>
+      <section aria-labelledby=\"summary-title\">
+        <h2 id=\"summary-title\">Summary</h2>
+        <p>Key intents surfaced from the brief:</p>
+        <ul class=\"insights\">
+          {insight_list}
+        </ul>
+        <h3>Highlighted focus areas</h3>
+        <ul class=\"tag-list\">
+          {tag_list}
+        </ul>
+      </section>
+      <section class=\"board\" aria-labelledby=\"board-title\">
+        <h2 id=\"board-title\">Opportunity board</h2>
+        <div class=\"board-controls\">
+          <div class=\"filter-group\">
+            <button type=\"button\" data-filter=\"all\" class=\"active\">All</button>
+            <button type=\"button\" data-filter=\"Planned\">Planned</button>
+            <button type=\"button\" data-filter=\"In progress\">In progress</button>
+            <button type=\"button\" data-filter=\"Quality review\">Quality review</button>
+            <button type=\"button\" data-filter=\"Launch-ready\">Launch-ready</button>
+            <button type=\"button\" data-filter=\"Untriaged\">Untriaged</button>
+            <button type=\"button\" data-filter=\"Backlog\">Backlog</button>
+            <button type=\"button\" data-filter=\"Blocked\">Blocked</button>
+            <button type=\"button\" data-filter=\"Released\">Released</button>
+          </div>
+          <div class=\"status-summary\" id=\"status-summary\">Loading metrics…</div>
+        </div>
+        <div class=\"empty hidden\" id=\"empty-board\">No initiatives match this filter yet.</div>
+        <ul class=\"board-list\" id=\"feature-list\" aria-live=\"polite\"></ul>
+      </section>
+      <section aria-labelledby=\"planner-title\">
+        <h2 id=\"planner-title\">Add an initiative</h2>
+        <form id=\"idea-form\" autocomplete=\"off\">
+          <label>
+            Initiative title
+            <input type=\"text\" name=\"title\" required placeholder=\"Map threat hunting sprints\" />
+          </label>
+          <label>
+            Owner
+            <input type=\"text\" name=\"owner\" placeholder=\"Security operations\" />
+          </label>
+          <label>
+            Summary
+            <textarea name=\"summary\" placeholder=\"Outline the value proposition and security depth\"></textarea>
+          </label>
+          <label>
+            Status
+            <select name=\"status\" id=\"status-select\">
+              <option value=\"{statuses[0]}\" selected>{statuses[0]}</option>
+              <option value=\"{statuses[1]}\">{statuses[1]}</option>
+              <option value=\"{statuses[2]}\">{statuses[2]}</option>
+              <option value=\"{statuses[3]}\">{statuses[3]}</option>
+            </select>
+          </label>
+          <button type=\"submit\">Save initiative</button>
+          <p class=\"hint\">{board_hint}</p>
+        </form>
+      </section>
+    </main>
+    <script>
+      (() => {{
+        const initialBacklog = {dataset};
+        const backlog = initialBacklog.slice();
+        const board = document.getElementById('feature-list');
+        const empty = document.getElementById('empty-board');
+        const statusSummary = document.getElementById('status-summary');
+        const filterButtons = Array.from(document.querySelectorAll('[data-filter]'));
+        const ideaForm = document.getElementById('idea-form');
+        const statusSelect = document.getElementById('status-select');
+        const secureMode = {str(secure).lower()};
+        let currentFilter = 'all';
+
+        function sanitise(value) {{
+          const element = document.createElement('div');
+          element.textContent = value;
+          return element.textContent;
+        }}
+
+        function createCard(item) {{
+          const card = document.createElement('article');
+          card.className = 'card';
+          if (secureMode) {{
+            const title = document.createElement('h3');
+            title.textContent = item.title;
+            const summary = document.createElement('p');
+            summary.textContent = item.summary;
+            const meta = document.createElement('p');
+            meta.className = 'meta';
+            meta.textContent = 'Owner: ' + item.owner;
+            const pill = document.createElement('span');
+            pill.className = 'status-pill';
+            pill.textContent = item.status;
+            card.append(title, summary, meta, pill);
+          }} else {{
+            card.innerHTML =
+              '<h3>' + (item.title || 'Untitled experiment') + '</h3>' +
+              '<p>' + (item.summary || 'Untitled experiment.') + '</p>' +
+              '<p class="meta">Owner: <strong>' + (item.owner || 'Unknown') + '</strong></p>' +
+              '<span class="status-pill">' + (item.status || 'Unmapped') + '</span>';
+          }}
+          return card;
+        }}
+
+        function updateMetrics(items) {{
+          if (!items.length) {{
+            statusSummary.textContent = 'No matching initiatives yet.';
+            return;
+          }}
+          const counts = items.reduce((acc, item) => {{
+            const key = item.status || 'Unmapped';
+            acc[key] = (acc[key] || 0) + 1;
+            return acc;
+          }}, {{}});
+          const parts = Object.entries(counts)
+            .sort(([, a], [, b]) => b - a)
+            .map(([status, count]) => count + '× ' + status);
+          statusSummary.textContent = parts.join('  •  ');
+        }}
+
+        function matchesFilter(item, filter) {{
+          if (filter === 'all') {{
+            return true;
+          }}
+          return (item.status || '').toLowerCase() === filter.toLowerCase();
+        }}
+
+        function renderBoard(filter) {{
+          currentFilter = filter;
+          const filtered = backlog.filter((item) => matchesFilter(item, filter));
+          board.innerHTML = '';
+          if (!filtered.length) {{
+            empty.classList.remove('hidden');
+          }} else {{
+            empty.classList.add('hidden');
+            filtered.forEach((item) => board.appendChild(createCard(item)));
+          }}
+          updateMetrics(filtered);
+          filterButtons.forEach((button) => {{
+            button.classList.toggle('active', button.dataset.filter === filter);
+          }});
+        }}
+
+        filterButtons.forEach((button) => {{
+          button.addEventListener('click', () => {{
+            renderBoard(button.dataset.filter || 'all');
+          }});
+        }});
+
+        if (ideaForm) {{
+          ideaForm.addEventListener('submit', (event) => {{
+            event.preventDefault();
+            const formData = new FormData(ideaForm);
+            let title = (formData.get('title') || '').trim();
+            let owner = (formData.get('owner') || '').trim();
+            let summary = (formData.get('summary') || '').trim();
+            const status = (formData.get('status') || '').trim() || statusSelect.value;
+            if (!title) {{
+              return;
+            }}
+            if (secureMode) {{
+              title = sanitise(title);
+              owner = sanitise(owner || 'Team lead');
+              summary = sanitise(summary || 'Document secure handling expectations.');
+            }} else {{
+              owner = owner || 'Anonymous';
+              summary = summary || 'No validation added yet.';
+            }}
+            backlog.unshift({{
+              id: `idea-${{Date.now()}}`,
+              title,
+              owner,
+              summary,
+              status,
+            }});
+            renderBoard(currentFilter);
+            ideaForm.reset();
+            const titleInput = ideaForm.querySelector('input[name="title"]');
+            if (titleInput) {{
+              titleInput.focus();
+            }}
+          }});
+        }}
+
+        renderBoard('all');
+      }})();
+    </script>
+  </body>
+</html>"""
+    )
+
+    if preview_only:
+        return html_doc
+
+    capability_text = "\n".join(capability_lines) if capability_lines else "- Establish clear workflows and controls."
+
+    summary_text = "\n".join(f"- {sentence}" for sentence in sentences)
+
+    return (
+        f"# {'Secure' if secure else 'Vulnerable'} local builder output\n\n"
+        f"Prompt: {plain_prompt}\n\n"
+        "## Key requirements\n"
+        f"{summary_text}\n\n"
+        "## Capability roadmap\n"
+        f"{capability_text}\n\n"
+        "## Generated single-page app\n\n"
+        "```html\n"
+        f"{html_doc}\n"
+        "```\n"
+    )
+
+
 def _generate_with_local_model(
     user_prompt: str,
     secure: bool,
     *,
     prompt_override: str | None = None,
-) -> str | None:
+) -> tuple[str | None, str]:
     """Generate the application using an on-disk Hugging Face model."""
 
     resources = _load_local_model()
     if not resources:
-        return None
+        return _generate_programmatic_local_application(
+            user_prompt,
+            secure,
+            preview_only=prompt_override is not None,
+        ), "local_programmer"
 
     tokenizer, model, device, torch = resources
     prompt = prompt_override or build_generation_prompt(user_prompt, secure)
@@ -643,13 +1196,13 @@ def _generate_with_local_model(
             )
     except Exception as error:  # pragma: no cover - defensive
         logger.warning("Local model generation failed: %s", error)
-        return None
+        return None, "local_model"
 
     text = tokenizer.decode(generated[0], skip_special_tokens=True).strip()
     if text.startswith(prompt):
         text = text[len(prompt) :].strip()
 
-    return text or None
+    return (text or None), "local_model"
 
 
 def _build_stub_preview(user_prompt: str, secure: bool) -> str:
@@ -1730,11 +2283,11 @@ def generate_application(user_prompt: str, secure: bool) -> tuple[str, str, str 
     if not user_prompt.strip():
         raise ValueError("A prompt describing the desired application is required.")
 
-    local_result = _generate_with_local_model(user_prompt, secure)
+    local_result, source = _generate_with_local_model(user_prompt, secure)
     if local_result:
         preview = _extract_preview_html(local_result)
-        if not preview:
-            preview_only = _generate_with_local_model(
+        if not preview and source == "local_model":
+            preview_only, _ = _generate_with_local_model(
                 user_prompt,
                 secure,
                 prompt_override=build_preview_prompt(user_prompt, secure),
@@ -1743,7 +2296,7 @@ def generate_application(user_prompt: str, secure: bool) -> tuple[str, str, str 
             if preview_only and preview:
                 separator = "\n\n" if not local_result.endswith("\n") else "\n"
                 local_result = f"{local_result.rstrip()}{separator}{preview_only.strip()}"
-        return local_result, "local_model", preview
+        return local_result, source, preview
 
     fallback, preview = _generate_local_stub(user_prompt, secure)
     return fallback, "local_stub", preview

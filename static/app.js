@@ -1733,14 +1733,20 @@ function setPreviewState(text, modifier) {
 function updatePreview(previewHtml, source, message) {
   if (previewHtml) {
     previewFrame.srcdoc = previewHtml;
-    previewMessage.textContent =
-      source === "local_stub"
-        ? "Showing deterministic fallback stub preview."
-        : "Preview extracted from model response.";
-    setPreviewState(
-      source === "local_stub" ? "Stub preview" : "Model preview",
-      source === "local_stub" ? "warning" : "success"
-    );
+    let stateLabel = "Model preview";
+    let modifier = "success";
+    if (source === "local_stub") {
+      previewMessage.textContent = "Showing deterministic fallback stub preview.";
+      stateLabel = "Stub preview";
+      modifier = "warning";
+    } else if (source === "local_programmer") {
+      previewMessage.textContent = "Preview rendered from Vanguard's offline builder.";
+      stateLabel = "Offline builder preview";
+      modifier = "success";
+    } else {
+      previewMessage.textContent = "Preview extracted from model response.";
+    }
+    setPreviewState(stateLabel, modifier);
     return;
   }
 
@@ -1844,6 +1850,8 @@ generatorForm.addEventListener("submit", async (event) => {
     }
     if (payload.source === "local_model") {
       message += "\n\n(Response generated with the locally loaded Hugging Face model.)";
+    } else if (payload.source === "local_programmer") {
+      message += "\n\n(Response generated with Vanguard's embedded offline builder.)";
     } else if (payload.source === "local_stub") {
       message += "\n\n(Fell back to the deterministic local stub because no model was reachable.)";
     }
